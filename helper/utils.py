@@ -1,8 +1,10 @@
 from collections.abc import Iterable, Mapping
 import json
-from copy import deepcopy
+from copy import copy, deepcopy
+from functools import wraps
 from pathlib import Path
 import re
+from time import perf_counter
 
 import cv2
 import numpy as np
@@ -24,6 +26,68 @@ import tifffile
 RAW_EXTENSIONS = {".dng", ".raw", ".nef", ".arw", ".cr2", ".cr3", ".raf", ".orf", ".rw2", ".pef", ".srw"}
 
 
+class PipelineTimer:
+    """Wall-clock stage timings in seconds, scoped to one pipeline experiment.
+
+    Records include failed attempts; summaries and totals include successes only.
+    Stage time includes calibration I/O inside a call, but excludes initial RAW
+    loading, reset, plotting, and idle time between calls. Asynchronous GPU work
+    must be synchronized by the callable being measured.
+    """
+
+    def __init__(self):
+        self._records = []
+
+    @property
+    def records(self):
+        """Return a snapshot of ordered stage, seconds, and success records."""
+        return [record.copy() for record in self._records]
+
+    @property
+    def total_seconds(self):
+        """Sum successful stage times; not an end-to-end pipeline benchmark."""
+        return sum(record["seconds"] for record in self._records if record["success"])
+
+    def clear(self):
+        """Discard measurements for the current experiment."""
+        self._records.clear()
+
+    def summary(self):
+        """Return per-stage successful-call statistics in first-call order.
+
+        ``std_seconds`` is the sample standard deviation, or None for a single
+        call. No warm-up samples are discarded automatically.
+        """
+        stages = {}
+        for record in self._records:
+            if record["success"]:
+                stages.setdefault(record["stage"], []).append(record["seconds"])
+        return [
+            {"stage": stage, "calls": len(seconds), "total_seconds": sum(seconds),
+             "mean_seconds": float(np.mean(seconds)),
+             "std_seconds": float(np.std(seconds, ddof=1)) if len(seconds) > 1 else None}
+            for stage, seconds in stages.items()
+        ]
+
+
+def _timed_stage(method):
+    """Time the full public stage without changing chaining or exceptions."""
+    @wraps(method)
+    def timed(self, *args, **kwargs):
+        start = perf_counter()
+        success = False
+        try:
+            result = method(self, *args, **kwargs)
+            success = True
+            return result
+        finally:
+            self.timer._records.append({
+                "stage": method.__name__, "seconds": perf_counter() - start,
+                "success": success,
+            })
+    return timed
+
+
 class classicImagePipeline:
     """One RAW capture with explicit, chainable processing stages.
 
@@ -34,6 +98,7 @@ class classicImagePipeline:
     """
 
     def __init__(self, imagePath: str | Path):
+        self.timer = PipelineTimer()
         self.imagePath = Path(imagePath)
         with rawpy.imread(str(self.imagePath)) as raw:
             if raw.raw_pattern is None or raw.raw_pattern.shape != (2, 2):
@@ -80,13 +145,211 @@ class classicImagePipeline:
         return deepcopy(self.intrinsics)
 
     def reset(self):
-        """Start another experiment from the original RAW, without rereading it."""
+        """Restore the RAW and clear history/timings; save snapshots first."""
+        self.timer.clear()
         self.image = self.rawMosaic.astype(np.float64)
         self.domain = "raw_dn"
         self.history = []
         self.saturationMask = self.rawMosaic >= self.intrinsics["whiteLevel"]
         self.hotMask = self.lowMask = self.shadingMap = self.whiteBalanceGains = None
         return self
+
+    def _fresh_run(self, rawMosaic=None):
+        """Share immutable RAW storage, but never history/timings or mutable metadata."""
+        experiment = copy(self)
+        experiment.intrinsics = self.get_intrinsics()
+        experiment.timer = PipelineTimer()
+        if rawMosaic is not None:
+            experiment.rawMosaic = rawMosaic
+        return experiment.reset()
+
+    @staticmethod
+    def _validate_stages(stages):
+        allowed = {
+            "subtract_black_level", "normalize_saturation", "correct_defective_pixels",
+            "correct_lens_shading", "white_balance", "demosaic", "denoise",
+            "color_correct", "tone_curve", "sharpen",
+        }
+        stages = list(stages)
+        names = []
+        for entry in stages:
+            if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+                raise ValueError("Each stage must be a (method_name, parameters) pair")
+            name, parameters = entry
+            if not isinstance(name, str) or name not in allowed or not isinstance(parameters, Mapping):
+                raise ValueError("Stages must name pipeline processing methods with parameter mappings")
+            names.append(name)
+        if not names or len(names) != len(set(names)):
+            raise ValueError("Stage lists must be nonempty and contain no duplicate stages")
+        return [(name, deepcopy(dict(parameters))) for name, parameters in stages]
+
+    def _run_stages(self, stages):
+        for name, parameters in stages:
+            getattr(self, name)(**parameters)
+        return self
+
+    @staticmethod
+    def _default_psnr_variants(baselineStages):
+        names = [name for name, _ in baselineStages]
+        required = ["subtract_black_level", "normalize_saturation", "white_balance",
+                    "demosaic", "denoise", "color_correct", "tone_curve", "sharpen"]
+        if any(name not in names for name in required):
+            raise ValueError("Default comparisons require the complete classical baseline")
+        if [names.index(name) for name in required] != sorted(names.index(name) for name in required):
+            raise ValueError("Default comparisons require the canonical baseline order")
+        if any(parameters.get("afterDemosaic") or parameters.get("allowBlackOffset")
+               for _, parameters in baselineStages):
+            raise ValueError("Baseline must not already enable experimental stage flags")
+
+        variants = {}
+        for label, moved, anchor, after in [
+            ("WB after demosaic", "white_balance", "demosaic", True),
+            ("Denoise after color", "denoise", "color_correct", True),
+            ("Sharpen before tone", "sharpen", "tone_curve", False),
+        ]:
+            stages = deepcopy(baselineStages)
+            stage = stages.pop(names.index(moved))
+            if moved == "white_balance":
+                stage[1]["afterDemosaic"] = True
+            index = [name for name, _ in stages].index(anchor) + int(after)
+            stages.insert(index, stage)
+            variants[label] = stages
+        stages = deepcopy(baselineStages)
+        stages = [(name, parameters) for name, parameters in stages if name != "subtract_black_level"]
+        for name, parameters in stages:
+            if name == "normalize_saturation":
+                parameters["allowBlackOffset"] = True
+        variants["Skip black subtraction"] = stages
+        return variants
+
+    def build_burst_reference(self, referencePaths, baselineStages):
+        """Average held-out RAW frames, then render once with the fixed baseline.
+
+        Supply aligned captures of the same static scene; metadata checks cannot
+        prove alignment, scene identity, temperature, or illumination stability.
+        The input frame is forbidden. At least 15 references plus the held-out
+        input meet the assignment's 16-frame minimum. Smaller sets are explicitly
+        warned about. Residual noise and measurement uncertainty are not estimated.
+        """
+        import warnings
+
+        stages = self._validate_stages(baselineStages)
+        paths = [Path(path).resolve() for path in referencePaths]
+        if not paths or len(paths) != len(set(paths)):
+            raise ValueError("Reference paths must be nonempty and unique")
+        if self.imagePath.resolve() in paths:
+            raise ValueError("Exclude the evaluated input frame from the burst reference")
+        if len(paths) < 15:
+            warnings.warn("Fewer than 15 held-out reference frames: exploratory reference only",
+                          UserWarning, stacklevel=2)
+        meanMosaic = np.zeros(self.rawMosaic.shape, dtype=np.float64)
+        for count, path in enumerate(paths, start=1):
+            capture = type(self)(path)
+            self._compatible_capture(capture, dark=True)
+            for key in ("siteBlackLevels", "whiteLevel"):
+                if not np.array_equal(self.intrinsics[key], capture.intrinsics[key]):
+                    raise ValueError(f"Burst capture has incompatible {key}")
+            if any(name == "white_balance" and parameters.get("gains") is None
+                   for name, parameters in stages):
+                if not np.array_equal(self.intrinsics["siteWhiteBalanceGains"],
+                                      capture.intrinsics["siteWhiteBalanceGains"]):
+                    raise ValueError("Burst camera WB differs; supply fixed measured gains")
+            meanMosaic += (capture.rawMosaic - meanMosaic) / count
+            del capture
+        meanMosaic.flags.writeable = False
+        rendered = self._fresh_run(meanMosaic)._run_stages(stages)
+        return {
+            "image": rendered.image, "domain": rendered.domain,
+            "referenceLabel": f"Baseline-rendered mean of {len(paths)} held-out RAW frames",
+            "referencePaths": [str(path) for path in paths], "frameCount": len(paths),
+            "baselineStages": stages,
+            "uncertainty_db": None,
+        }
+
+    @staticmethod
+    def measure_psnr(image, referenceImage, *, peak=1.0, border=0):
+        """Return RGB MSE and PSNR in dB, without clipping or rescaling either input.
+
+        MSE pools all RGB samples after an optional common border crop. Exact
+        equality gives +inf PSNR. The caller must supply matching color domains.
+        """
+        image = np.asarray(image, dtype=np.float64)
+        reference = np.asarray(referenceImage, dtype=np.float64)
+        if (image.ndim != 3 or image.shape[-1] != 3 or image.shape != reference.shape
+                or min(image.shape[:2]) == 0):
+            raise ValueError("PSNR requires matching nonempty H x W x 3 RGB shapes")
+        if not np.isfinite(image).all() or not np.isfinite(reference).all():
+            raise ValueError("PSNR inputs must be finite")
+        peak = _validate_real_scalar(peak, "peak")
+        if peak <= 0:
+            raise ValueError("peak must be positive")
+        if (isinstance(border, bool) or not isinstance(border, (int, np.integer))
+                or border < 0 or 2 * border >= min(image.shape[:2])):
+            raise ValueError("border must be a nonnegative integer leaving a nonempty crop")
+        if border:
+            image = image[border:-border, border:-border]
+            reference = reference[border:-border, border:-border]
+        mse = float(np.mean(np.square(image - reference)))
+        if not np.isfinite(mse):
+            raise ValueError("PSNR MSE overflow; check the input units")
+        psnr = float("inf") if mse == 0 else float(20 * np.log10(peak) - 10 * np.log10(mse))
+        return {"mse": mse, "psnr_db": psnr}
+
+    def compare_stage_orders(self, referenceImage, baselineStages, *, referenceLabel,
+                             referenceDomain="display_rgb", peak=1.0, border=0,
+                             variants=None):
+        """Return one fixed-reference PSNR table without changing this instance.
+
+        Stage specifications are (method_name, keyword_arguments) pairs. Omit
+        variants for three single-stage moves plus the skip-black experiment, or
+        pass a mapping of labels to explicit stage lists. All outputs must end in
+        referenceDomain; arbitrary domain-invalid orders still fail normally.
+
+        Positive cost_db = baseline PSNR - variant PSNR means degradation;
+        negative means improvement. Two infinite scores have undefined cost (NaN).
+        No clipping, registration, exposure fitting, or uncertainty is invented.
+        A processed-burst reference measures fidelity to that rendering, not an
+        independent claim of optimal color, tone, or perceptual quality.
+        """
+        if not isinstance(referenceLabel, str) or not referenceLabel.strip():
+            raise ValueError("Provide a nonempty referenceLabel describing the ground truth")
+        if referenceDomain not in ("linear_camera_rgb", "linear_srgb", "display_rgb"):
+            raise ValueError("referenceDomain must be a supported RGB domain")
+        stages = self._validate_stages(baselineStages)
+        if variants is None:
+            variants = self._default_psnr_variants(stages)
+        if not isinstance(variants, Mapping) or "Baseline" in variants:
+            raise ValueError("variants must map labels to stage lists; 'Baseline' is reserved")
+        experiments = {"Baseline": stages}
+        for label, specification in variants.items():
+            if not isinstance(label, str) or not label.strip():
+                raise ValueError("Variant labels must be nonempty strings")
+            experiments[label] = self._validate_stages(specification)
+        reference = np.array(referenceImage, dtype=np.float64, copy=True)
+        self.measure_psnr(reference, reference, peak=peak, border=border)
+        if reference.shape[:2] != self.rawMosaic.shape:
+            raise ValueError("Reference must match the full-resolution pipeline output")
+        rows = []
+        for label, specification in experiments.items():
+            experiment = self._fresh_run()._run_stages(specification)
+            if experiment.domain != referenceDomain:
+                raise ValueError(f"{label} ends in {experiment.domain}, not {referenceDomain}")
+            metrics = self.measure_psnr(experiment.image, reference, peak=peak, border=border)
+            baselinePsnr = rows[0]["psnr_db"] if rows else metrics["psnr_db"]
+            cost = (float("nan") if np.isinf(baselinePsnr) and np.isinf(metrics["psnr_db"])
+                    else baselinePsnr - metrics["psnr_db"])
+            rows.append({
+                "variant": label, "stage_order": " -> ".join(name for name, _ in specification),
+                **metrics, "cost_db": cost, "uncertainty_db": None,
+                "domain": referenceDomain, "peak": float(peak), "border": int(border),
+                "reference": referenceLabel,
+            })
+            del experiment
+        table = pd.DataFrame(rows)
+        table.attrs["baselineStages"] = stages
+        table.attrs["variants"] = experiments
+        table.attrs["uncertainty_note"] = "Single input/reference pair; uncertainty not estimated"
+        return table
 
     def _require(self, *domains):
         if self.domain not in domains:
@@ -122,20 +385,29 @@ class classicImagePipeline:
                 warnings.warn("Using an unmatched dark for exploratory defect candidates only: "
                               + ", ".join(mismatches), UserWarning, stacklevel=3)
 
+    @_timed_stage
     def subtract_black_level(self):
         self._require("raw_dn")
         image = subtract_black_level(self.image, self.intrinsics["siteBlackLevels"])
         self.domain = "black_subtracted_dn"
         return self._record("subtract_black_level", image)
 
-    def normalize_saturation(self):
-        self._require("black_subtracted_dn")
+    @_timed_stage
+    def normalize_saturation(self, *, allowBlackOffset=False):
+        """Normalize DN; allowBlackOffset explicitly enables the skip-black ablation.
+
+        That ablation retains the original (white - black) denominator and only
+        omits subtraction, isolating the offset rather than changing two stages.
+        """
+        self._require("raw_dn" if allowBlackOffset else "black_subtracted_dn")
         result = normalize_saturation(self.image, self.intrinsics["siteBlackLevels"],
                                       self.intrinsics["whiteLevel"])
         self.domain = "linear_bayer"
         # Keep the acquisition saturation mask, even if defects were repaired first.
-        return self._record("normalize_saturation", result["corrected"])
+        parameters = {"allowBlackOffset": True} if allowBlackOffset else {}
+        return self._record("normalize_saturation", result["corrected"], **parameters)
 
+    @_timed_stage
     def correct_defective_pixels(self, darkPath, *, defectThresholdDN,
                                  allowExposureMismatch=False):
         """Detect hot/low candidates from a dark; not proof of persistent defects.
@@ -154,6 +426,7 @@ class classicImagePipeline:
                             defectThresholdDN=float(defectThresholdDN),
                             allowExposureMismatch=allowExposureMismatch)
 
+    @_timed_stage
     def correct_lens_shading(self, flatPath, *, roiSize=64, sigma=32):
         """Build and apply a per-site map; uniform flat illumination is required."""
         self._require("black_subtracted_dn", "linear_bayer")
@@ -169,13 +442,15 @@ class classicImagePipeline:
         return self._record("correct_lens_shading", image, flatPath=str(flatPath),
                             roiSize=roiSize, sigma=sigma)
 
-    def white_balance(self, gains=None):
-        """Multiply linear Bayer sites by RGB or explicit 2 x 2 gains.
+    @_timed_stage
+    def white_balance(self, gains=None, *, afterDemosaic=False):
+        """Multiply Bayer sites, or explicitly test WB after demosaicing.
 
-        None explicitly selects camera metadata gains, normalized to green.
-        Measured CCMs require the same gains/convention as their calibration.
+        None selects camera metadata gains, normalized to green. Measured CCMs
+        require the same gains/convention as their calibration. RGB cannot
+        represent two different green-site gains, so that experiment rejects them.
         """
-        self._require("linear_bayer")
+        self._require("linear_camera_rgb" if afterDemosaic else "linear_bayer")
         self._once("white_balance")
         gains = np.asarray(self.intrinsics["siteWhiteBalanceGains"] if gains is None else gains,
                            dtype=float)
@@ -185,11 +460,20 @@ class classicImagePipeline:
         if gains.shape != (2, 2) or not np.isfinite(gains).all() or np.any(gains <= 0):
             raise ValueError("White-balance gains must be positive finite RGB or 2 x 2 values")
         image = self.image.copy()
-        for row, column in np.ndindex(2, 2):
-            image[row::2, column::2] *= gains[row, column]
+        if afterDemosaic:
+            colors = self.intrinsics["visibleColors"]
+            greenGains = gains[colors == "G"]
+            if greenGains[0] != greenGains[1]:
+                raise ValueError("Post-demosaic white balance requires equal green-site gains")
+            image *= np.array([gains[colors == color][0] for color in "RGB"])
+        else:
+            for row, column in np.ndindex(2, 2):
+                image[row::2, column::2] *= gains[row, column]
         self.whiteBalanceGains = gains.copy()
-        return self._record("white_balance", image, gains=gains.tolist())
+        parameters = {"afterDemosaic": True} if afterDemosaic else {}
+        return self._record("white_balance", image, gains=gains.tolist(), **parameters)
 
+    @_timed_stage
     def demosaic(self, method="mhc"):
         """Select a from-scratch demosaicer. Skipping WB is an explicit ablation."""
         self._require("linear_bayer")
@@ -200,6 +484,7 @@ class classicImagePipeline:
         self.domain = "linear_camera_rgb"
         return self._record("demosaic", image, method=method)
 
+    @_timed_stage
     def denoise(self, method="bilateral", *, diameter=5, sigmaColor=0.05, sigmaSpace=2):
         """Edge-aware RGB bilateral filtering or a callable(array) replacement.
 
@@ -225,6 +510,7 @@ class classicImagePipeline:
         return self._record("denoise", image, method=method, diameter=diameter,
                             sigmaColor=sigmaColor, sigmaSpace=sigmaSpace)
 
+    @_timed_stage
     def color_correct(self, matrix, *, referenceIlluminant):
         """Apply measured XYZ = matrix @ cameraRGB, adapt white, then linear sRGB.
 
@@ -251,6 +537,7 @@ class classicImagePipeline:
         return self._record("color_correct", image, matrix=matrix.tolist(),
                             referenceIlluminant=illuminant.tolist())
 
+    @_timed_stage
     def tone_curve(self, *, exposure=0.0, gamma=None):
         """Expose in stops, clip to [0,1], then sRGB encoding (or power gamma)."""
         self._require("linear_srgb")
@@ -270,6 +557,7 @@ class classicImagePipeline:
         self.domain = "display_rgb"
         return self._record("tone_curve", image, exposure=exposure, gamma=gamma)
 
+    @_timed_stage
     def sharpen(self, *, amount=0.5, sigma=1.0):
         """Unsharp masking in the selected RGB domain; clip only display output."""
         from scipy.ndimage import gaussian_filter
