@@ -1406,8 +1406,158 @@ def malvar_he_cutler_demosaic(
 
     return rgbImage
 
-def plot_quarter_resolution():
-    pass
+def _validate_bayer_pattern(pattern):
+    pattern = np.asarray(pattern)
+    if pattern.shape != (2, 2) or sorted(pattern.flat) != ["B", "G", "G", "R"]:
+        raise ValueError("pattern must be a 2 x 2 Bayer layout containing R, G, G, B")
+    return pattern
+
+
+def bayer_quarter_resolution(bayerMosaic, pattern=(("B", "G"), ("G", "R"))) -> np.ndarray:
+    """Collapse each 2 x 2 Bayer block to one RGB pixel with no interpolation.
+
+    Red and blue come from their single sites and green is the mean of the two
+    green sites. An odd trailing row or column is dropped. Return float64
+    (H // 2) x (W // 2) x 3 RGB in the mosaic's units.
+    """
+    mosaic = _validate_bayer_mosaic(bayerMosaic, "bayerMosaic").astype(np.float64)
+    pattern = _validate_bayer_pattern(pattern)
+    mosaic = mosaic[:mosaic.shape[0] // 2 * 2, :mosaic.shape[1] // 2 * 2]
+    sites = {"R": [], "G": [], "B": []}
+    for row, column in np.ndindex(2, 2):
+        sites[pattern[row, column]].append(mosaic[row::2, column::2])
+    return np.stack([sites["R"][0], (sites["G"][0] + sites["G"][1]) / 2, sites["B"][0]], axis=-1)
+
+
+def remosaic_rgb(rgbImage, pattern=(("B", "G"), ("G", "R"))) -> np.ndarray:
+    """Sample an H x W x 3 RGB image through a Bayer CFA at the same resolution."""
+    rgbImage = np.asarray(rgbImage, dtype=np.float64)
+    if rgbImage.ndim != 3 or rgbImage.shape[-1] != 3 or min(rgbImage.shape[:2]) < 2:
+        raise ValueError("rgbImage must be an H x W x 3 array at least 2 x 2")
+    pattern = _validate_bayer_pattern(pattern)
+    mosaic = np.empty(rgbImage.shape[:2], dtype=np.float64)
+    for row, column in np.ndindex(2, 2):
+        channel = "RGB".index(pattern[row, column])
+        mosaic[row::2, column::2] = rgbImage[row::2, column::2, channel]
+    return mosaic
+
+
+def evaluate_quarter_resolution_demosaic(meanMosaic, pattern=(("B", "G"), ("G", "R")), *,
+                                         channelGains=None, peak=1.0, border=2):
+    """Score bilinear and Malvar-He-Cutler demosaicing against a known RGB image.
+
+    The reference is the quarter-pixel-count RGB image of an averaged mosaic,
+    optionally scaled by RGB channelGains (pre-demosaic white balance). It is
+    re-mosaicked at its own resolution and demosaicked by both methods. Nothing
+    is clipped; PSNR pools RGB errors and SSIM averages channels, both after a
+    common border crop and with the given peak. Return the reference, both
+    outputs, and per-method psnr_db, mse and ssim.
+    """
+    from skimage.metrics import structural_similarity
+
+    reference = bayer_quarter_resolution(meanMosaic, pattern)
+    if channelGains is not None:
+        gains = np.asarray(channelGains, dtype=np.float64)
+        if gains.shape != (3,) or not np.isfinite(gains).all() or np.any(gains <= 0):
+            raise ValueError("channelGains must be three finite positive RGB gains")
+        reference = reference * gains
+    testMosaic = remosaic_rgb(reference, pattern)
+    crop = (slice(border, -border), slice(border, -border)) if border else (slice(None),) * 2
+    outputs, scores = {}, {}
+    for method, demosaic in (("bilinear", bilinear_demosaic), ("mhc", malvar_he_cutler_demosaic)):
+        output = demosaic(testMosaic, pattern)
+        metrics = classicImagePipeline.measure_psnr(output, reference, peak=peak, border=border)
+        metrics["ssim"] = float(structural_similarity(
+            output[crop], reference[crop], channel_axis=-1, data_range=peak,
+        ))
+        outputs[method], scores[method] = output, metrics
+    return {"reference": reference, "outputs": outputs, "scores": scores,
+            "peak": float(peak), "border": int(border)}
+
+
+def plot_quarter_resolution(evaluation, *, center=None, cropSize=96, title=None):
+    """Show matching crops of the quarter-resolution reference, both demosaicers and |error|.
+
+    With no center, the crop with the largest local bilinear error is shown.
+    Images share one display scale (reference 99.5th percentile, then sRGB).
+    """
+    from psu_imaging import linear_to_srgb
+
+    reference = evaluation["reference"]
+    outputs = evaluation["outputs"]
+    half = cropSize // 2
+    if center is None:  # Where demosaicing matters most: largest smoothed bilinear error
+        localError = cv2.boxFilter(np.abs(outputs["bilinear"] - reference).mean(axis=-1),
+                                   -1, (cropSize, cropSize))
+        center = np.unravel_index(np.argmax(localError), localError.shape)
+    top = int(np.clip(center[0] - half, 0, reference.shape[0] - cropSize))
+    left = int(np.clip(center[1] - half, 0, reference.shape[1] - cropSize))
+    window = (slice(top, top + cropSize), slice(left, left + cropSize))
+    displayPeak = max(float(np.percentile(reference, 99.5)), 1e-6)
+    errors = {method: np.abs(output - reference)[window].mean(axis=-1)
+              for method, output in outputs.items()}
+    errorPeak = max(max(float(np.percentile(error, 99)) for error in errors.values()), 1e-12)
+
+    figure, axes = plt.subplots(2, 3, figsize=(10, 7))
+    images = {"quarter-resolution reference": reference, **outputs}
+    for axis, (name, image) in zip(axes[0], images.items()):
+        axis.imshow(linear_to_srgb(np.clip(image[window] / displayPeak, 0, 1)))
+        axis.set_title(name if name not in evaluation["scores"] else
+                       f"{name}: {evaluation['scores'][name]['psnr_db']:.2f} dB")
+    axes[1, 0].axis("off")
+    for axis, (method, error) in zip(axes[1, 1:], errors.items()):
+        axis.imshow(error, cmap="magma", vmin=0, vmax=errorPeak)
+        axis.set_title(f"|{method} - reference|")
+    for axis in axes.flat:
+        axis.set_xticks([])
+        axis.set_yticks([])
+    figure.suptitle(title or f"Crop at row {top}, column {left} (quarter resolution)")
+    figure.tight_layout()
+    return figure
+
+
+def summarize_raw_burst(paths):
+    """Average a static RAW burst and estimate its temporal noise in one pass.
+
+    Frames must share camera metadata, CFA phase, ISO and exposure; alignment
+    and scene stability are not verified. Return meanMosaic (black-subtracted,
+    saturation-normalized, clipped at 1), saturationMask (saturated in any frame),
+    visibleColors, frameCount and temporalNoiseDn: RMS single-frame noise in
+    black-subtracted DN from consecutive-frame differences, which cancel fixed-pattern
+    noise, over pixels unsaturated in every frame.
+    """
+    paths = [Path(path) for path in paths]
+    if len(paths) < 2 or len(set(paths)) != len(paths):
+        raise ValueError("A burst needs at least two unique frames")
+    first = classicImagePipeline(paths[0])
+    levels = first.intrinsics["siteBlackLevels"]
+    white = first.intrinsics["whiteLevel"]
+    meanMosaic = squaredDifferenceSum = saturationMask = previousDn = None
+    for count, path in enumerate(paths, start=1):
+        capture = first if count == 1 else classicImagePipeline(path)
+        if count > 1:
+            first._compatible_capture(capture, dark=True)  # Same ISO and exposure required
+            for key in ("siteBlackLevels", "whiteLevel"):
+                if not np.array_equal(first.intrinsics[key], capture.intrinsics[key]):
+                    raise ValueError(f"Burst capture has incompatible {key}")
+        frameDn = subtract_black_level(capture.rawMosaic, levels)
+        normalized = normalize_saturation(frameDn, levels, white)
+        if meanMosaic is None:
+            meanMosaic = np.zeros(frameDn.shape)
+            squaredDifferenceSum = np.zeros(frameDn.shape)
+            saturationMask = np.zeros(frameDn.shape, dtype=bool)
+        else:
+            squaredDifferenceSum += np.square(frameDn - previousDn)
+        meanMosaic += (normalized["corrected"] - meanMosaic) / count
+        saturationMask |= normalized["saturationMask"]
+        previousDn = frameDn
+    validPixels = ~saturationMask
+    if not validPixels.any():
+        raise ValueError("Every pixel saturates somewhere in the burst")
+    temporalVariance = squaredDifferenceSum[validPixels].mean() / (2 * (len(paths) - 1))
+    return {"meanMosaic": meanMosaic, "saturationMask": saturationMask,
+            "visibleColors": first.intrinsics["visibleColors"], "frameCount": len(paths),
+            "temporalNoiseDn": float(np.sqrt(temporalVariance)), "iso": first.intrinsics["iso"]}
 
 def white_level_histogram(imagePath, binMin, binMax, binRange):
     """histogram the raw values and look for a spike at the top of the range indicating the white level"""

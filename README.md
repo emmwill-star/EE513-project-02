@@ -80,3 +80,29 @@ about 0.71 to 1.79 across sites. The second flat may itself have uneven
 illumination, so this is not ground truth, but it does not validate the map.
 The current notebook skips defect correction until an appropriate matched dark
 frame is available.
+
+## Detector comparison
+
+The Part C section of `deliverable_3.ipynb` compares the phone HEIC, the
+minimal RAW path and the classical pipeline with bilateral denoising. Place
+same-stem `.DNG` and `.HEIC` captures in `images/detection` and configure the
+Project 1 flat path if needed. The course `learning` environment also needs
+`pillow-heif` for HEIC decoding. Run the detection cells to process all pairs;
+set `RUN_DETECTION_COMPARISON` to false to skip the batch.
+
+No manual alignment or cropping is required. The notebook saves per-scene and
+per-class counts and confidence, individual detections, scene-level summaries,
+and a configuration manifest in a timestamped `results/detection` directory.
+Use `showImages=True` in `run_detection_batch` to display the three images
+with detected boxes, labels and confidence scores; resizing affects only the plot.
+Full-resolution RAW processing requires substantial memory.
+
+The phone HEIC is a paired comparison reference, not ground truth. Class-count
+differences and class-presence Jaccard describe general similarity; they do not
+establish that individual objects match. The images may differ in framing,
+resolution and phone processing. Summaries give scene-level means and sample
+standard deviations. The minimal path is clipped to the detector's input range
+without a tone or color transform, and its clipped-pixel fraction is recorded.
+Interpret results alongside that clipping and the provisional shading map.
+Whole-pipeline comparisons do not isolate individual stages. The assignment
+requests JPEGs, so disclose HEIC use or confirm it is acceptable.

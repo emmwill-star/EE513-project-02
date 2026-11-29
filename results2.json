@@ -1,0 +1,147 @@
+{
+  "_README": "EE 513 Project 2. Copy this file into your repository as results2.json and replace every value with your own measurement. Each entry marked [value, uncertainty] is a pair in the units named by the key. Use null for anything you did not measure; do not delete keys, and do not invent an uncertainty you cannot defend. Every PSNR, SSIM and perceptual score must be against the ground truth named in the matching _reference key.",
+  "camera": "iPhone 16 back camera 5.96mm f/1.6",
+  "project1_repository_url": "https://github.com/emmwill-star/EE513-project-02",
+  "_comment_demosaic": "Ground truth is the 2x2-block quarter-resolution image, re-mosaicked, built from the AVERAGED burst rather than a single frame. A single-frame reference carries sensor noise and will rank MHC below bilinear, which is backwards. See the project page.",
+  "demosaic_reference": "2x2 block quarter resolution (R, mean of G, B) of the averaged burst, white-balanced, re-mosaicked; linear, peak 1, no clipping, 2-pixel border excluded",
+  "demosaic_reference_frames_averaged": 16,
+  "n_demosaic_test_images": 3,
+  "demosaic_psnr_bilinear_db": [
+    49.52387131857955,
+    3.054974203035944
+  ],
+  "demosaic_psnr_mhc_db": [
+    48.95329877277595,
+    3.0634332334257235
+  ],
+  "demosaic_ssim_bilinear": [
+    0.9941541093211087,
+    0.0027518542788636203
+  ],
+  "demosaic_ssim_mhc": [
+    0.9918882051441867,
+    0.003885913384539707
+  ],
+  "_comment_ablation": "Cost in PSNR of moving or removing each stage, against the correct pipeline. Positive means the correct order is better. At least three stages.",
+  "ablation_stage_1_name": "white balance",
+  "ablation_stage_1_change": "moved after demosaic",
+  "ablation_stage_1_psnr_cost_db": [
+    0.5525781047772765,
+    0.01621846190058503
+  ],
+  "ablation_stage_2_name": "denoise",
+  "ablation_stage_2_change": "moved after color correction",
+  "ablation_stage_2_psnr_cost_db": [
+    0.11495111704959389,
+    0.0853191602323744
+  ],
+  "ablation_stage_3_name": "black level subtraction",
+  "ablation_stage_3_change": "removed",
+  "ablation_stage_3_psnr_cost_db": [
+    12.417280788953382,
+    1.6312545863217809
+  ],
+  "_comment_denoise": "Ground truth is the averaged burst. Report the residual noise you estimate is left in it.",
+  "denoise_reference": "leave-one-out mean of the other 15 RAW frames of a 16-frame static burst",
+  "denoise_ground_truth_frames_averaged": 15,
+  "denoise_reference_residual_noise_dn": [
+    8.674807856574569,
+    2.871951831474624
+  ],
+  "denoise_test_iso": [
+    160,
+    400,
+    1600
+  ],
+  "n_denoise_test_pairs": 576,
+  "denoise_psnr_noisy_db": [
+    43.22956666666667,
+    4.331092657459548
+  ],
+  "denoise_classical_method": "bilateral filter (OpenCV, diameter 5, sigmaColor 0.05, sigmaSpace 2)",
+  "denoise_psnr_classical_db": [
+    43.634144444444445,
+    4.704367391347935
+  ],
+  "denoise_ssim_classical": [
+    0.9531111111111112,
+    0.03333100825224329
+  ],
+  "denoise_psnr_learned_db": [
+    43.08177777777778,
+    4.182499780866035
+  ],
+  "denoise_ssim_learned": [
+    0.9503555555555556,
+    0.03307095066335074
+  ],
+  "perceptual_metric_name": "LPIPS (AlexNet), lower is better",
+  "perceptual_classical": [
+    0.23865555555555554,
+    0.03195352527934559
+  ],
+  "perceptual_learned": [
+    0.28054444444444443,
+    0.03952015660112922
+  ],
+  "_comment_model": "The learned stage itself.",
+  "learned_model_architecture": "residual U-Net, 3 pooling levels, 16 base channels (CompactUNet)",
+  "learned_model_parameters": 482067,
+  "training_pairs_source": "synthetic procedural scenes, noise from the Project 1 noise model",
+  "n_training_pairs": 100,
+  "training_noise_levels_iso": [
+    40
+  ],
+  "training_loss": "MSE",
+  "conversion_gain_used_dn_per_e": [
+    0.2619961559823211,
+    0.006120299917705606
+  ],
+  "read_noise_used_e": [
+    6.863010100436263,
+    0.16032174210886938
+  ],
+  "_comment_latency": "Mean over repeated runs with a spread, first run discarded.",
+  "export_format": "ONNX",
+  "latency_image_size_px": [
+    256,
+    256
+  ],
+  "latency_learned_stage_cpu_ms": [
+    40.47,
+    20.7
+  ],
+  "latency_learned_stage_gpu_ms": null,
+  "gpu_device": null,
+  "latency_full_pipeline_ms": null,
+  "slowest_stage_name": null,
+  "slowest_stage_fraction": null,
+  "_comment_detector": "Three pipelines, same scenes, one fixed confidence threshold. None of these is ground truth; say in the report what you used as reference.",
+  "detector_model": "torchvision ssdlite320_mobilenet_v3_large (SSDLite320_MobileNet_V3_Large_Weights.COCO_V1)",
+  "detector_confidence_threshold": 0.5,
+  "n_detector_scenes": 4,
+  "detections_phone_isp": 6,
+  "detections_my_isp": 4,
+  "detections_raw_minimal": 5,
+  "detector_mean_confidence_phone_isp": [
+    0.7907225,
+    0.10473474031889643
+  ],
+  "detector_mean_confidence_my_isp": [
+    0.6801659999999999,
+    0.13735958594870612
+  ],
+  "detector_mean_confidence_raw_minimal": [
+    0.674293,
+    0.15795977398903388
+  ],
+  "detector_agreement_my_isp_vs_phone": [
+    0.25,
+    0.5
+  ],
+  "detector_agreement_raw_minimal_vs_phone": [
+    0.25,
+    0.5
+  ],
+  "detector_agreement_definition": "per-scene class-presence Jaccard: classes detected in both images divided by classes detected in either; no box or IoU matching; mean and sample SD across scenes"
+}
