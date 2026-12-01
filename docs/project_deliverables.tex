@@ -449,14 +449,12 @@ While the results of table \ref{tab:detector} appear to show that overall the ph
 \begin{table}[H]
     \centering
     \caption{Effect of removing individual stages from the full classical
-    pipeline over \StageAblationNum{scene_count} scenes at confidence
+    pipeline over 17 scenes at confidence
     threshold \StageAblationNum{confidence_threshold}. Confidence is mean
     $\pm$ sample SD across per-image mean scores, excluding images with no
     detections; the number of contributing images can differ by variant.
-    Counts include all selected images. A dash denotes an undefined
-    statistic (SD requires at least two contributing images).
-    The spread is not a confidence interval. Values are read from
-    \texttt{results\_detector\_stage\_ablation\_average.json}.}
+    Counts include all selected images.
+    The spread is not a confidence interval.}
     \label{tab:detector-stage-removal}
     \begin{tabular}{lrr}
         \toprule
@@ -475,10 +473,14 @@ Table \ref{tab:detector-stage-removal} compares each individual stage removal
 with the full classical pipeline using the saved scene subset. These counts
 and confidence scores describe detector outputs, not detection accuracy.
 Their sample SD does not establish statistical significance or determine
-whether any particular stage should be included.
+whether any particular stage should be included.  The table does indicate 
+that certain stages could have been removed to improve the confidence level average.
+For instance, both the tone curve and sharpening led to a 7\% increase in mean confidence
+independently.  Further testing would be requried to see if the combined removal of these stages would lead to an even higher confidence level.  
+In my testing there was not a specific stage that would reduce the confidence averge significantly.  
 
-
-What did you decide and what did you reject? Which AI tools did you use and for what? How did you check the result? Tests you wrote, outputs compared against a known case, failure modes you actually found. What are you still unsure about? I grade this on the honesty and depth of your verification, not on how little AI you used.
+I am curious about the color correction mean number of detections being larger than all other stages at 0.94,
+even higher than the unaltered phone capture at 0.82. 
 
 % \clearpage
 \section*{Decisions and Verification Statement}
@@ -488,7 +490,7 @@ review uncertainty definitions. Automated tests were AI-assisted; I checked
 the outputs against known synthetic cases and questioned results that did not
 match expectations.
 
-Decisions and rejection results are difficult to disucss specifically given the scope of the project.  Overall, most decisions that I made were guided by the LLM tools.  When I did not understand a decision made by the tools, and asked for further explanantion or clarifcaition.  However, 
+Decisions and rejection results are difficult to disucss specifically given the scope of the project.  Overall, most decisions that I made were guided by the LLM tools.  When I did not understand a decision made by the tools, and asked for further explanantion or clarifcaition.  However, with several thousands of lines of code I'm sure there is something that I missed.  
 
 I used a leave-one-out burst mean for denoising so the evaluated frame does
 not contribute to its own reference. For demosaicing, I used the averaged

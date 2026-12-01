@@ -1,5 +1,116 @@
 # EE513-project-02
 
+## Problem
+
+How should a RAW camera image be processed for human viewing, and does that
+same processing help an object detector? This project implements an image
+signal processor for iPhone 16 Bayer DNG captures, compares classical and
+learned denoising, and measures image quality, CPU deployment cost, and changes
+in detector outputs.
+
+## Method
+
+- **Classical ISP:** black-level subtraction, saturation normalization,
+  per-Bayer-site lens shading, white balance, demosaicing, bilateral denoising,
+  camera-to-XYZ-to-sRGB color correction, a display transfer curve, and
+  sharpening. Bilinear and Malvar--He--Cutler (MHC) demosaicing are evaluated
+  against a quarter-resolution reference built from averaged RAW bursts.
+- **Learned denoising:** a 482,067-parameter residual U-Net trained with MSE
+  on 100 synthetic pairs using the Project 1 ISO 40 Poisson--Gaussian noise
+  calibration. Evaluation uses 576 real frame-crop pairs from three 16-frame
+  bursts at ISO 160, 400, and 1600. Each input is compared with the mean of
+  the other 15 frames; PSNR, SSIM, and LPIPS-AlexNet measure different aspects
+  of the result.
+- **Deployment:** export the trained denoiser to ONNX and run CPU inference
+  with ONNX Runtime. Measure the learned stage at 256 x 256 separately from
+  the full-resolution classical pipeline, discarding the first run.
+- **Detection:** use pretrained COCO SSDLite320 MobileNetV3 Large at confidence
+  threshold 0.5 on 17 paired scenes: phone HEIC, minimal RAW processing, and
+  the full classical ISP. A separate experiment removes one ISP stage at a
+  time and compares detection count and confidence on the same scenes.
+
+## Results
+
+The following values are from `results2.json`; `+/-` denotes sample standard
+deviation, not a confidence interval.
+
+### Real-burst denoising
+
+| Method | PSNR (dB, higher better) | SSIM (higher better) | LPIPS (lower better) |
+| --- | ---: | ---: | ---: |
+| Noisy input | 43.230 +/- 4.331 |  | |
+| Classical bilateral | 43.634 +/- 4.704 | 0.953 +/- 0.033 | 0.239 +/- 0.032 |
+| Learned residual U-Net | 43.082 +/- 4.182 | 0.950 +/- 0.033 | 0.281 +/- 0.040 |
+
+These spreads are across nine burst-by-noise-level group means, not 576
+independent scenes. The bilateral filter has better aggregate scores here,
+but these data do not establish a statistically significant difference.
+Training ISO and test ISO differ, and each test ISO uses a different scene.
+The noisy-input SSIM/LPIPS and per-ISO breakdown are available in the
+[supplemental denoising results](results_denoising_by_iso.json) and report.
+
+### CPU deployment
+
+| Measurement | Mean +/- sample SD |
+| --- | ---: |
+| ONNX learned stage, 256 x 256 | 22.02 +/- 11.69 ms/frame |
+| Classical ISP, 4032 x 3024 | 8780.60 +/- 700.48 ms/frame |
+| Demosaicing fraction of full-pipeline wall time | 32.67% +/- 0.53 percentage points |
+
+Measurements use an Intel Core Ultra 5 235U CPU. GPU timing was not measured.
+The full-pipeline value uses three timed runs after warm-up and bilateral
+denoising; it is not the runtime of the learned-denoiser demo.
+
+### Detector outputs over 17 scenes
+
+| Input | Total detections | Mean confidence +/- sample SD |
+| --- | ---: | ---: |
+| Phone ISP (HEIC) | 21 | 0.822 +/- 0.102 |
+| Minimal RAW path | 17 | 0.717 +/- 0.139 |
+| Full classical ISP | 12 | 0.707 +/- 0.135 |
+
+Confidence statistics are across per-scene mean scores, excluding scenes with
+no detections. More detections or higher confidence do **not** establish
+greater accuracy: the phone output is a comparison reference, not ground
+truth. The report includes an example of a confident false detection.
+Whole-pipeline results cannot identify which individual stages help or hurt.
+The [stage-removal results](results_detector_stage_ablation_average.json)
+store the separate experiment's per-image measurements, averages, and
+confidence SDs.
+
+## One-command reproduction
+
+To reproduce the **RAW-to-RGB inference demo without retraining**, run this
+from this project's root directory in the EE513 course workspace:
+
+```powershell
+uv run --project ..\.. --group learning python -m nbconvert --to notebook --execute demo_video.ipynb --output demo_video.reproduced.ipynb --ExecutePreprocessor.kernel_name=python3 --ExecutePreprocessor.timeout=-1
+```
+
+Prerequisites:
+
+- Install `uv` and use the course workspace's Python 3.12 environment and
+  `pyproject.toml` (two directories above this project). The `learning` group
+  supplies ONNX Runtime and the learning dependencies.
+- Provide `compact_unet.onnx`, `images/detection/IMG_0443.DNG`, and the sibling
+  Project 1 flat capture `../01_project/images/IMG_0297.DNG`, or update
+  `MODEL_PATH`, `RAW_PATH`, and `FLAT_PATH` in `demo_video.ipynb`.
+  Capture directories are ignored by Git and are not supplied by cloning
+  this repository alone.
+
+The command writes a separate executed notebook with the RAW preview, finished
+RGB output, white-balance comparison, and noisy/bilateral/learned crop
+comparison. It leaves the source notebook and saved result JSONs unchanged.
+Full-resolution processing can take substantial CPU time and memory.
+
+This command reproduces the inference demonstration, **not all report
+measurements**. For those experiments, use `02_main.ipynb` for classical and
+denoising evaluation, `deliverable_3.ipynb` for deployment and detection, and
+`ambition_int8_quantization.ipynb` for quantization. Supply the original
+evaluation captures and inspect the notebooks' run/save flags before execution.
+In particular, keep `USE_SAVED_DENOISER = True` to evaluate the exported model
+without retraining.
+
 ## Initial RAW sensor correction
 
 `helper/utils.py` provides independent black subtraction, saturation handling
