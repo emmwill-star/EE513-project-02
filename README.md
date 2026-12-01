@@ -92,11 +92,14 @@ Prerequisites:
 - Install `uv` and use the course workspace's Python 3.12 environment and
   `pyproject.toml` (two directories above this project). The `learning` group
   supplies ONNX Runtime and the learning dependencies.
-- Provide `compact_unet.onnx`, `images/detection/IMG_0443.DNG`, and the sibling
-  Project 1 flat capture `../01_project/images/IMG_0297.DNG`, or update
-  `MODEL_PATH`, `RAW_PATH`, and `FLAT_PATH` in `demo_video.ipynb`.
-  Capture directories are ignored by Git and are not supplied by cloning
-  this repository alone.
+- The demo uses these repository-local inputs:
+  - `RAW_PATH`: [images/detection/IMG_0443.DNG](images/detection/IMG_0443.DNG).
+  - `FLAT_PATH`: [images/IMG_0297.DNG](images/IMG_0297.DNG), the Project 1
+    calibration capture copied into this project.
+  - `MODEL_PATH`: [compact_unet.onnx](compact_unet.onnx).
+  The two demo captures are explicitly allowed by `.gitignore`; no sibling
+  Project 1 image folder is needed. Update these notebook settings to try
+  different inputs.
 
 The command writes a separate executed notebook with the RAW preview, finished
 RGB output, white-balance comparison, and noisy/bilateral/learned crop
@@ -107,7 +110,8 @@ This command reproduces the inference demonstration, **not all report
 measurements**. For those experiments, use `02_main.ipynb` for classical and
 denoising evaluation, `deliverable_3.ipynb` for deployment and detection, and
 `ambition_int8_quantization.ipynb` for quantization. Supply the original
-evaluation captures and inspect the notebooks' run/save flags before execution.
+evaluation captures (other DNG/HEIC files remain ignored by Git) and inspect
+the notebooks' run/save flags before execution.
 In particular, keep `USE_SAVED_DENOISER = True` to evaluate the exported model
 without retraining.
 
@@ -163,9 +167,10 @@ uv run --no-sync pytest -q projects/02_project/tests/test_sensor_correction.py
 
 ## Bayer lens shading
 
-The notebook builds a provisional map from Project 1's
-`images/IMG_0297.DNG`. It expects the Project 1 and Project 2 directories to
-be siblings; change `project1FlatPath` if the capture is stored elsewhere.
+The notebooks build a provisional map from the Project 1 flat capture now
+stored locally at [images/IMG_0297.DNG](images/IMG_0297.DNG). The demo,
+classical pipeline, and detector comparison use this local copy rather than
+a sibling Project 1 directory.
 Each of the four Bayer-site planes is smoothed and normalized to its own
 central mean before correcting the scene:
 
@@ -196,8 +201,8 @@ frame is available.
 
 The Part C section of `deliverable_3.ipynb` compares the phone HEIC, the
 minimal RAW path and the classical pipeline with bilateral denoising. Place
-same-stem `.DNG` and `.HEIC` captures in `images/detection` and configure the
-Project 1 flat path if needed. The course `learning` environment also needs
+same-stem `.DNG` and `.HEIC` captures in `images/detection`. The flat defaults
+to `images/IMG_0297.DNG`. The course `learning` environment also needs
 `pillow-heif` for HEIC decoding. Run the detection cells to process all pairs;
 set `RUN_DETECTION_COMPARISON` to false to skip the batch.
 

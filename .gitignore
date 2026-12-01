@@ -25,9 +25,15 @@ docs/design_plan.md
 documents/.plans/
 
 *docs/figures
-*images/
+*.DNG
+*.HEIC
+
+!images/detection/IMG_0443.DNG
+!images/IMG_0297.DNG
+
 *results
-compact_unet_int8.onnx
+
+
 
 # Distribution / packaging
 .Python
