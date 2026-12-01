@@ -30,6 +30,136 @@ def prediction(boxes, labels):
     }
 
 
+def test_single_scene_stage_removals_keep_all_other_stages():
+    notebookPath = Path(__file__).resolve().parents[1] / "deliverable_3.ipynb"
+    notebook = json.loads(notebookPath.read_text(encoding="utf-8"))
+    source = next(cell["source"] for cell in notebook["cells"]
+                  if cell["id"] == "single-scene-stage-ablation")
+    tree = ast.parse("".join(source))
+    tree.body = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+    calls = []
+    sharpenDomains = []
+
+    class Capture:
+        def __init__(self, path):
+            self.image = np.zeros((8, 8, 3))
+            self.domain = "linear_camera_rgb"
+            self.stages = []
+            calls.append(self.stages)
+
+        def __getattr__(self, name):
+            def apply_stage(*args, **kwargs):
+                self.stages.append(name)
+                if name == "color_correct":
+                    self.domain = "linear_srgb"
+                elif name == "tone_curve":
+                    assert self.domain == "linear_srgb"
+                    self.domain = "display_rgb"
+                elif name == "sharpen":
+                    sharpenDomains.append(self.domain)
+                return self
+            return apply_stage
+
+    class Raw:
+        sizes = SimpleNamespace(flip=6)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def encode_camera_channels(image):
+        calls[-1].append("tone_curve")
+        return image
+
+    rotations = []
+    scores = iter([np.array([0.6, 0.8])] * 4 + [np.array([])])
+    context = {
+        "rawpy": SimpleNamespace(imread=lambda path: Raw()),
+        "utils": SimpleNamespace(classicImagePipeline=Capture),
+        "psu": SimpleNamespace(linear_to_srgb=encode_camera_channels),
+        "RAW_FLIP_ROTATIONS": {6: 3},
+        "DETECTION_FLAT": "flat.DNG",
+        "DETECTION_WB": np.ones(3),
+        "DETECTION_MATRIX": np.eye(3),
+        "DETECTION_ILLUMINANT": np.array([0.34567, 0.35850]),
+        "raw_detector_image": lambda image, rotation: rotations.append(rotation) or image,
+        "predict_detection_image": lambda image: {"scores": next(scores)},
+    }
+    exec(compile(tree, str(notebookPath), "exec"), context)
+    rows = context["compare_detector_stage_removals"]("IMG_0431.DNG")
+    assert [row["variant"] for row in rows] == [
+        "full", "no_denoise", "no_color", "no_tone", "no_sharpen",
+    ]
+    baseline = calls[0]
+    for stages, omitted in zip(calls[1:], [
+        "denoise", "color_correct", "tone_curve", "sharpen",
+    ]):
+        assert stages == [stage for stage in baseline if stage != omitted]
+    assert rotations == [3] * 5
+    assert sharpenDomains == ["display_rgb", "display_rgb", "display_rgb", "linear_srgb"]
+    for row in rows[:4]:
+        assert row["count"] == 2
+        assert row["mean_confidence"] == pytest.approx(0.7)
+    assert rows[-1] == {"variant": "no_sharpen", "count": 0, "mean_confidence": None}
+
+
+@pytest.fixture
+def stage_subset_namespace():
+    notebookPath = Path(__file__).resolve().parents[1] / "deliverable_3.ipynb"
+    notebook = json.loads(notebookPath.read_text(encoding="utf-8"))
+    source = next(cell["source"] for cell in notebook["cells"]
+                  if cell["id"] == "single-scene-stage-ablation")
+    tree = ast.parse("".join(source))
+    tree.body = [node for node in tree.body
+                 if isinstance(node, ast.FunctionDef)
+                 and node.name == "compare_detector_scene_subset"]
+    context = {"np": np}
+    exec(compile(tree, str(notebookPath), "exec"), context)
+    return context
+
+
+def test_stage_subset_sorts_limits_and_averages_per_image(stage_subset_namespace):
+    calls = []
+
+    def compare_scene(path):
+        calls.append(path.name)
+        first = path.name == "a.DNG"
+        return [
+            {"variant": "full", "count": 4 if first else 1,
+             "mean_confidence": 0.6 if first else 0.9},
+            {"variant": "no_denoise", "count": 0 if first else 2,
+             "mean_confidence": None if first else 0.8},
+            {"variant": "no_color", "count": 0, "mean_confidence": None},
+        ]
+
+    stage_subset_namespace["compare_detector_stage_removals"] = compare_scene
+    pairs = [(Path(name), None) for name in ("c.DNG", "b.DNG", "a.DNG")]
+    summary, perScene = stage_subset_namespace["compare_detector_scene_subset"](pairs, 2)
+    assert calls == ["a.DNG", "b.DNG"]
+    assert len(perScene) == 6
+    assert summary[0]["mean_count"] == 2.5
+    assert summary[0]["mean_confidence"] == pytest.approx(0.75)
+    assert summary[0]["confidence_std"] == pytest.approx(0.21213203435596426)
+    assert summary[1] == {
+        "variant": "no_denoise", "mean_count": 1.0, "mean_confidence": 0.8,
+        "confidence_std": None,
+    }
+    assert summary[2] == {
+        "variant": "no_color", "mean_count": 0.0, "mean_confidence": None,
+        "confidence_std": None,
+    }
+
+
+@pytest.mark.parametrize("sceneCount", [0, -1, 3, True, 1.5])
+def test_stage_subset_rejects_invalid_count(stage_subset_namespace, sceneCount):
+    with pytest.raises(ValueError, match="[Ss]cene count"):
+        stage_subset_namespace["compare_detector_scene_subset"](
+            [(Path("a.DNG"), None), (Path("b.DNG"), None)], sceneCount,
+        )
+
+
 def load_detection_functions():
     notebookPath = Path(__file__).resolve().parents[1] / "deliverable_3.ipynb"
     notebook = json.loads(notebookPath.read_text(encoding="utf-8"))

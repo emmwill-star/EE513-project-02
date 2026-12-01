@@ -1,20 +1,19 @@
-\documentclass{article}
-\usepackage{graphicx} % Required for inserting images
-\usepackage{amsmath,amssymb,amsthm,amsfonts}
-\usepackage[margin=1in]{geometry}
-
-% --- FIX COMPILATION ERROR HERE ---
-\usepackage[hypertexnames=false]{hyperref} 
-
+\documentclass[10pt]{article}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=0.78in]{geometry}
+\usepackage[hypertexnames=false]{hyperref}
 \usepackage{txfonts}
 \usepackage{float}
 \usepackage{jsonparse}
-\usepackage{booktabs} % For clean table formatting
+\usepackage{booktabs}
 \usepackage{siunitx}
 
-\JSONParseFromFile{\results}{../results.json} % import results JSON
+\JSONParseFromFile{\results}{../results2.json}
+\JSONParseFromFile{\isoresults}{../results_denoising_by_iso.json}
+\JSONParseFromFile{\quantresults}{../ambition_int8_results.json}
+\JSONParseFromFile{\stageresults}{../results_detector_stage_ablation_average.json}
 
-% Format unmeasured JSON values without passing null to siunitx.
 \ExplSyntaxOn
 \NewDocumentCommand{\SafeNum}{m}{
     \str_if_eq:eeTF { #1 } { null }
@@ -23,76 +22,488 @@
 }
 \ExplSyntaxOff
 
-% Measurement arrays contain [value, uncertainty], using zero-based indices.
-\newcommand{\JSONRow}[3]{%
-    \texttt{#1} &
-    \SafeNum{\JSONParseExpandableValue{\results}{#2[0]}} &
-    \SafeNum{\JSONParseExpandableValue{\results}{#2[1]}} &
-    #3 \\
+\newcommand{\ResultNum}[1]{%
+    \SafeNum{\JSONParseExpandableValue{\results}{#1}}%
 }
-
-% 3. Map the comma-separated list parser
-\ExplSyntaxOn
-\cs_new:Npn \json_row:n #1 { \JSONRow #1 }
-
-\NewExpandableDocumentCommand{\JSONRows}{m}{
-    \clist_map_function:nN {#1} \json_row:n
+\newcommand{\ResultPair}[1]{%
+    \ResultNum{#1[0]} $\pm$ \ResultNum{#1[1]}%
 }
-\ExplSyntaxOff
+\newcommand{\IsoResultPair}[1]{%
+    \SafeNum{\JSONParseExpandableValue{\isoresults}{#1[0]}} $\pm$
+    \SafeNum{\JSONParseExpandableValue{\isoresults}{#1[1]}}%
+}
+\newcommand{\QuantNum}[1]{%
+    \SafeNum{\JSONParseExpandableValue{\quantresults}{#1}}%
+}
+\newcommand{\QuantPair}[1]{%
+    \QuantNum{#1[0]} $\pm$ \QuantNum{#1[1]}%
+}
+\newcommand{\StageAblationNum}[1]{%
+    \SafeNum{\JSONParseExpandableValue{\stageresults}{#1}}%
+}
+\newcommand{\StageAblationRow}[2]{%
+    #1 & \StageAblationNum{#2_mean_count} &
+    \StageAblationNum{#2_mean_confidence} $\pm$
+    \StageAblationNum{#2_confidence_std} \\
+}
+\newcommand{\IsoDenoiseRow}[3]{%
+    #1 & #2 & \IsoResultPair{#3_psnr_db} &
+    \IsoResultPair{#3_ssim} & \IsoResultPair{#3_lpips} \\
+}
+\newcommand{\PairTableRow}[3]{%
+    #1 & \ResultNum{#2[0]} & \ResultNum{#2[1]} & #3 \\
+}
+\newcommand{\ScoreTableRow}[3]{%
+    #1 & \ResultPair{#2} & \ResultPair{#3} \\
+}
 
 \sisetup{
     round-mode = places,
     round-precision = 3,
     round-pad = true
 }
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.08}
 
-\newcommand{\overunder}[2]{\mathrel{\operatorname*{\gtrless}_{#2}^{#1}}}
-% $\overunder{a}{v}$
-%  \begin{figure}[H]
-%     \centering
-%     \includegraphics[width=1\linewidth]{images/.png}
-%     \caption{}
-%     \label{}
-% \end{figure}
-
-\title{513 Project 2 Deliverables}
-
+\title{EE 513 Project 2: An Image Signal Processor From RAW}
 \author{Emmett Williamson}
 \date{\today}
 
 \begin{document}
-
 \maketitle
 
-\subsubsection*{Github Repository}
+\noindent\textbf{Repository:}
 \url{https://github.com/emmwill-star/EE513-project-02}
 
-\subsubsection*{Resume Line}
+\noindent\textbf{Demo video:} \url{https://youtu.be/ezpNqOinucM}
+
+\noindent\textbf{Resume line:}
+Implemented a RAW-to-RGB image signal processor with classical and learned
+denoising, evaluated against real burst captured image references, and exported the learned
+stage to ONNX for CPU and timing evaluation.  
+
+\section*{Project Report}
+
+\begin{table}[H]
+    \centering
+    \caption{Camera and evaluation configuration loaded from
+    \texttt{results2.json}.}
+    \label{tab:setup}
+    \begin{tabular}{lr}
+        \toprule
+        Parameter & Value \\
+        \midrule
+        Camera & \JSONParseValue{\results}{camera} \\
+        Demosaicing reference frames & \JSONParseValue{\results}{demosaic_reference_frames_averaged} \\
+        Demosaicing test images & \JSONParseValue{\results}{n_demosaic_test_images} \\
+        Denoising reference frames & \JSONParseValue{\results}{denoise_ground_truth_frames_averaged} \\
+        Denoising test ISO & \JSONParseValue{\results}{denoise_test_iso} \\
+        Training pairs & \JSONParseValue{\results}{n_training_pairs} \\
+        Training ISO & \JSONParseValue{\results}{training_noise_levels_iso} \\
+        Detector scenes & \JSONParseValue{\results}{n_detector_scenes} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\textbf{Results Interpretation}
+None of the image-quality references is an independently measured, perfect
+scene. Demosaicing is scored against the stated quarter-resolution
+reconstruction; denoising uses a leave-one-out average of real burst frames;
+stage ablations compare with the baseline pipeline; detector agreement uses
+the phone rendering only as a reference. These answer different questions
+and should not be read as interchangeable measures of truth. Within each
+comparison, methods use the same inputs, crops, processing domain and metric
+settings. The accompanying spread describes the groups named in each table;
+it is not automatically a confidence interval or proof of a statistically
+reliable difference.
+
+PSNR measures pixelwise error and can favor smoothing that suppresses noise
+while also erasing real texture. SSIM and LPIPS provide different views, not
+ground truth: LPIPS is itself a learned feature metric. For that reason the
+report includes the actual crops and their references alongside scores. A
+better number is a reason to inspect the input, reference construction,
+clipping/domain and aggregation again, not a result to accept without
+checking. The image comparisons are evidence about these captures and these
+metrics, not a general ranking of algorithms.
+
+\subsection*{Part A: Classical RAW Pipeline}
+
+\textbf{Method.}
+The pipeline handles black subtraction and saturation, per-Bayer-site lens
+shading, pre-demosaic white balance, demosaicing, edge-aware denoising, color
+correction, tone mapping and sharpening. White balance precedes demosaicing
+because channel gains change the relative values interpolated across Bayer
+sites; applying gains afterward cannot in general reproduce that interpolation.
+Bilinear and Malvar--He--Cutler (MHC) demosaicing are compared using the same
+white-balanced reference construction.
+
+The demosaicing reference starts with a 16-frame averaged burst, which turns each
+2-by-2 Bayer block into one RGB pixel (red, mean green, blue), and remosaics
+that image. The comparison is linear, has peak 1, excludes a two-pixel border,
+and uses three test images. Its reduced spatial resolution is a limitation of
+this reference, not a claim about full-resolution scene truth.
+
+\begin{table}[H]
+    \centering
+    \caption{Demosaicing quality. Entries are mean $\pm$ sample SD across
+    three sets of image bursts.}
+    \label{tab:demosaic}
+    \begin{tabular}{lrr}
+        \toprule
+        Method & PSNR (dB) & SSIM \\
+        \midrule
+        \ScoreTableRow{Bilinear}{demosaic_psnr_bilinear_db}{demosaic_ssim_bilinear}
+        \ScoreTableRow{Malvar--He--Cutler}{demosaic_psnr_mhc_db}{demosaic_ssim_mhc}
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Bilinear scores higher than MHC on both reported measures in this test
+(approximately 0.57 dB in PSNR). This result is specific to the stated
+quarter-resolution reference, processing domain and three bursts.Because the reference itself
+has reduced spatial resolution and is made from the same burst, it cannot
+settle which method best preserves every full-resolution scene detail. The
+small test set and summary spread also do not support a broad algorithmic
+claim; the scores identify a result to inspect, not a universal winner.
+
+\textbf{Stage-order ablation.}
+For each of three static bursts (ISO 160, 400 and 1600), frame 0 is compared
+against the mean of the other 15 frames. The score is the PSNR loss from
+changing one stage relative to the baseline pipeline, using a linear,
+peak-1 comparison with a two-pixel border excluded.
+
+\begin{table}[H]
+    \centering
+    \caption{Cost of moving or removing a pipeline stage. Values are mean
+    $\pm$ sample SD across the three bursts, not measurement-error bounds.}
+    \label{tab:ablation}
+    \begin{tabular}{llrr}
+        \toprule
+        Change & Stage & PSNR cost (dB) & SD (dB) \\
+        \midrule
+        \JSONParseValue{\results}{ablation_stage_1_change} &
+        \JSONParseValue{\results}{ablation_stage_1_name} &
+        \ResultNum{ablation_stage_1_psnr_cost_db[0]} &
+        \ResultNum{ablation_stage_1_psnr_cost_db[1]} \\
+        \JSONParseValue{\results}{ablation_stage_2_change} &
+        \JSONParseValue{\results}{ablation_stage_2_name} &
+        \ResultNum{ablation_stage_2_psnr_cost_db[0]} &
+        \ResultNum{ablation_stage_2_psnr_cost_db[1]} \\
+        \JSONParseValue{\results}{ablation_stage_3_change} &
+        \JSONParseValue{\results}{ablation_stage_3_name} &
+        \ResultNum{ablation_stage_3_psnr_cost_db[0]} &
+        \ResultNum{ablation_stage_3_psnr_cost_db[1]} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Removing black subtraction has by far the largest measured cost at 12.42 dB.  The effect is exepected, as the scale of the raw sensor values is shifted by the black level, and black level subtraction is the first stage in the pipeline, which affects all downstream stages.  The
+white-balance ordering change costs more than moving denoising after color
+correction in these bursts. Since the sample contains only three scenes/ISOs,
+the reported SD describes their variation.  I was surprised that the white blancing after demosiacing did not have as large of an impact when compared to the black level change for example.  I figured that if all demosaiced pixels were improperly scaled, the overall PSNR would be significantly reduced.  
+
+One note is that ISO levels were not matched between the dark frames and the actual captures, which could affect the defect detection accuracy.  In an attempt to save time, I reused dark captures from previous measurements rather than capturing new ones at matching ISO levels.
+
+\subsection*{Part B: Learned Denoising}
+
+\textbf{Training and reference.}
+The learned denoiser is a 482,067-parameter residual U-Net trained with MSE on
+100 synthetic procedural-scene pairs.  Only 100 training images were used as I only had my computer CPU and did not want to spend excessive time on training.  Noise was generated from the Project 1
+Poisson--Gaussian model using ISO 40 calibration values: conversion gain
+\ResultPair{conversion_gain_used_dn_per_e} DN/electron and read noise
+\ResultPair{read_noise_used_e} electrons RMS. Training covered ISO 40 only;
+real evaluation used ISO 160, 400 and 1600, so noise-level mismatch is a
+plausible contributor to the observed performance results, but was not isolated experimentally.
+
+Each held-out noisy frame is compared with the mean of the other 15 frames in
+its 16-frame static burst. The estimated reference residual noise is
+\ResultPair{denoise_reference_residual_noise_dn} DN; this is nonzero and is
+reported as a limitation of the reference. The test contains
+\JSONParseValue{\results}{n_denoise_test_pairs} pairs. Metric entries below
+are means $\pm$ sample SD across nine burst-by-noise-level groups, not
+independent-pair standard errors. LPIPS uses AlexNet and lower is better.
+
+\begin{table}[H]
+    \centering
+    \caption{Denoising on held-out real bursts. Entries are means $\pm$
+    sample SD across nine burst-by-noise-level groups. Noisy-input SSIM
+    and LPIPS are loaded from \texttt{results\_denoising\_by\_iso.json}.}
+    \label{tab:denoising}
+    \begin{tabular}{lrrr}
+        \toprule
+        Method & PSNR (dB) & SSIM & LPIPS \\
+        \midrule
+        Noisy input &
+        \ResultPair{denoise_psnr_noisy_db} &
+        \IsoResultPair{aggregate_noisy_ssim} &
+        \IsoResultPair{aggregate_noisy_lpips} \\
+        Classical bilateral &
+        \ResultPair{denoise_psnr_classical_db} &
+        \ResultPair{denoise_ssim_classical} &
+        \ResultPair{perceptual_classical} \\
+        Learned residual U-Net &
+        \ResultPair{denoise_psnr_learned_db} &
+        \ResultPair{denoise_ssim_learned} &
+        \ResultPair{perceptual_learned} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The bilateral baseline is better than the learned model on the reported
+averages: it has higher PSNR and SSIM and lower LPIPS. The learned stage does
+not improve on the noisy-input PSNR average. The ISO mismatch is one possible
+explanation; only 100 training pairs also limits the evidence, and neither
+cause has been tested by a controlled retraining experiment. In particular,
+the metric standard deviations are across nine burst-by-noise-level groups
+from only three bursts, not across 576 independent scenes or pairs. They
+describe substantial variation and do not establish that the mean gaps are
+statistically significant. The 576 evaluations use real held-out RAW frames,
+not more samples from the synthetic training generator, which avoids direct
+test-on-training-generator scoring; it does not remove the synthetic-to-real
+domain gap or make three scenes representative of all cameras and content.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Denoising broken down by ISO burst, loaded from
+    \texttt{results\_denoising\_by\_iso.json}. Entries are means $\pm$ sample SD
+    across the three equally weighted low/mid/high noise-group means within
+    each burst, not independent-scene uncertainty. respectively. PSNR and SSIM: higher is better;
+    LPIPS: lower is better.}
+    \label{tab:denoising-by-iso}
+    \begin{tabular}{rlrrr}
+        \toprule
+        ISO & Method & PSNR (dB) & SSIM & LPIPS \\
+        \midrule
+        \IsoDenoiseRow{160}{Noisy input}{iso160_noisy}
+        \IsoDenoiseRow{}{Classical bilateral}{iso160_classical}
+        \IsoDenoiseRow{}{Learned U-Net}{iso160_learned}
+        \midrule
+        \IsoDenoiseRow{400}{Noisy input}{iso400_noisy}
+        \IsoDenoiseRow{}{Classical bilateral}{iso400_classical}
+        \IsoDenoiseRow{}{Learned U-Net}{iso400_learned}
+        \midrule
+        \IsoDenoiseRow{1600}{Noisy input}{iso1600_noisy}
+        \IsoDenoiseRow{}{Classical bilateral}{iso1600_classical}
+        \IsoDenoiseRow{}{Learned U-Net}{iso1600_learned}
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Table~\ref{tab:denoising-by-iso} uses the saved ONNX reevaluation, without
+retraining. The bilateral filter has higher mean PSNR and SSIM and lower
+mean LPIPS than both the noisy input and learned model in every burst.
+The learned model does not improve the mean metrics over the noisy input
+in any of these bursts. Performance is not monotonic with ISO: the ISO 400
+burst has lower PSNR than the ISO 1600 burst. Because each ISO uses a
+different scene/exposure, these results do not isolate an ISO effect.
+
+The crops deliberately make that limitation visible. In the medium-noise
+example, PSNR slightly favors the noisy input over the learned output, while
+LPIPS very slightly favors the learned output; the disagreement is small and
+neither score decides whether the faint vertical structure is faithfully
+preserved. The reference and error maps are there for inspection, not proof
+that every difference from the burst mean is an algorithmic error. A blurrier
+image can lower pixelwise error, so a PSNR-only claim of denoising success
+would be unjustified here.
+
+While there are minute differences in the average performance and per-ISO metrics, I can't draw any strong statistical difference between the methods based on the current results.  For instance, while the average PSNR is overall higher for the classical bilateral implementation, the standard devaiations are also consistently larger than those found in the learned U-NET method.  Larger means and variances suggests that the classical bilateral filter may be more sensitive to scene content or noise realization, whereas the learned U-NET provides more stable performance across different bursts.  Such minute difference become more apparant in the visaul inspections below.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/denoise_low_noise.png}\par
+    \vspace{2pt}
+    \includegraphics[width=\linewidth]{figures/denoise_medium_noise.png}\par
+    \vspace{2pt}
+    \includegraphics[width=\linewidth]{figures/denoise_high_noise.png}
+    \caption{Low-, medium- and high-noise crops from the same held-out
+    ISO 160 burst and input frame. Columns show the noisy input,
+    bilateral output, learned output and leave-one-out 15-frame reference;
+    error maps are shown below the first three columns. Per-crop PSNR and
+    LPIPS are printed above each crop. In the middle crop the metrics rank
+    noisy and learned outputs differently. These examples are qualitative
+    checks, not independent samples or aggregate results.}
+    \label{fig:denoising-crops}
+\end{figure}
+
+Figure \ref{fig:denoising-crops} shows example crops from the denoising experiments.  The figures highlight the similarity between the outputs of the classical bilateral filter and the learned U-NET as seen in the metrics above.  To my visual inspection, there aren't significant perceptual differences between the two methods in these examples.  There are some slightly different textures between the bilateral and learned output images, particularly on the high noise images, but nothing that looks particularly concerning or visually disruptive.  The zoom-in comparison is really required to see any of these subtle differences.
+
+\subsection*{Part C: Deployment and Object Detection}
+
+\textbf{Deployment.}
+The learned stage was exported to ONNX. CPU inference was measured after
+discarding the first run as requested, on a 256-by-256 image. The saved mean and spread are
+shown below. GPU timing was not measured as a GPU was not available for this project. Full-resolution end-to-end pipeline
+time and the slowest-stage fraction are reported below.
+
+\begin{table}[H]
+    \centering
+    \caption{Performance measurements. The CPU spread is the reported repeated-run
+    spread}
+    \label{tab:latency}
+    \begin{tabular}{lll}
+        \toprule
+        Measurement & Value & Unit \\
+        \midrule
+        Learned stage, CPU
+            & \ResultPair{latency_learned_stage_cpu_ms} & ms / 256$\times$256 \\
+        Learned stage, GPU
+            & \ResultPair{latency_learned_stage_gpu_ms} & ms \\
+        Full pipeline
+            & \ResultPair{latency_full_pipeline_ms} & ms / full-resolution frame \\
+        Slowest-stage fraction
+            & \ResultPair{slowest_stage_fraction} & fraction \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Table \ref{tab:latency} summarizes the latency measurements for the learned stage and the full pipeline.  The full pipeline takes almost 9 seconds per full-resolution frame on my computer's CPU. 9 seconds is significantly slower than the almost real-time expectation of image processing consumers expect with modern phone cameras.  I do remember the days of the first iPhone models where once the image was captured, a fake shutter animation would block the user's ability to take another picture while processing occurred, which would be appropriate for my camera pipeline.  
+
+The slowest stage, accounting for almost 1/3 of the processing time on a full-scale image, is the demosaic stage using MHC.  The gap between the pipeline performance and that of modern phones could come from a variety of sources.  The first and most obvious is that modern phone architecture won't be using Python, a notoriously slow programming language to optimize real-time image processing.  Hardware specific chips, hardware accelerators, low-level optimization, and hundreds of thousands of engineering hours from some of the most valuable companies on the planet contribute to the highly optimized performance seen in modern devices.
+
+\subsubsection*{INT8 quantization.}
+The exported float ONNX model was statically quantized to signed eight-bit
+weights and activations using 32 calibration crops from 17 separate detection
+RAW captures. Both models were evaluated on the same
+\QuantNum{evaluation_pairs} held-out burst frame-crop pairs. The PSNR reference
+is the leave-one-out mean of the other 15 frames in each static burst.
+
+\begin{table}[H]
+    \centering
+    \caption{Float versus INT8 ONNX denoiser quality and CPU latency.
+    PSNR cost is float PSNR minus INT8 PSNR; positive values indicate an INT8
+    loss.}
+    \label{tab:int8-quantization}
+    \begin{tabular}{lrrl}
+        \toprule
+        Measurement & Float ONNX & INT8 ONNX & INT8 change \\
+        \midrule
+        PSNR cost (dB) &
+        Reference &
+        \QuantPair{psnr_cost_db} &
+        Loss relative to float \\
+        CPU latency (ms/frame) &
+        \QuantPair{latency_float_cpu_ms} &
+        \QuantPair{latency_int8_cpu_ms} &
+        \QuantNum{latency_gain_ms} ms faster
+        (\QuantNum{latency_gain_percent}\%) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Latency is for 256-by-256 inputs on ONNX Runtime's CPU execution provider,
+after one discarded warm-up and across 30 timed runs per model. The reported
+latency spread is sample SD; the PSNR spread is sample SD across nine
+burst-by-noise group means, not a confidence interval. The measured latency
+gain was 1.322$\times$; its large run-to-run spread makes this CPU-specific
+result indicative rather than a general speed guarantee.  
+
+The INT8 quantization results show a small PSNR loss relative to the float model, but a significant CPU latency gain which is surprising.  I was expecting a much larger PSNR loss.  The standard devation seen in the PSNR cost indicates that more analysis is needed to understand the variability and potential impact on image quality.  A mean of 0.698 and standard devation of 0.639 shows that while the average loss is moderate, individual cases can vary substantially.  
+
+\subsubsection*{Detector comparison.}  
+The pretrained detector is SSDLite320 MobileNet V3 Large (COCO weights) at
+confidence threshold \ResultNum{detector_confidence_threshold}. Counts are
+totals over 17 scenes; confidence and agreement
+entries are means $\pm$ sample SD across scenes. The phone-rendered image is a
+comparison reference, not ground truth. Agreement is class-presence Jaccard,
+not box matching or IoU.
+
+\begin{table}[H]
+    \centering
+    \caption{Detector outputs at a fixed confidence threshold.}
+    \label{tab:detector}
+    \begin{tabular}{lrrr}
+        \toprule
+        Input & Detections & Mean confidence & Agreement vs phone \\
+        \midrule
+        Phone ISP &
+        \JSONParseValue{\results}{detections_phone_isp} &
+        \ResultPair{detector_mean_confidence_phone_isp} & Reference \\
+        Full ISP &
+        \JSONParseValue{\results}{detections_my_isp} &
+        \ResultPair{detector_mean_confidence_my_isp} &
+        \ResultPair{detector_agreement_my_isp_vs_phone} \\
+        Minimal RAW path &
+        \JSONParseValue{\results}{detections_raw_minimal} &
+        \ResultPair{detector_mean_confidence_raw_minimal} &
+        \ResultPair{detector_agreement_raw_minimal_vs_phone} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Table \ref{tab:detector} summarizes the detector outputs over the 17 scenes I looked at.  While the overall mean confidence is larger for the phone ISP images, the evaluation of detections is limited.  
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figures/detection_example.png}
+    \caption{Example of detector outputs on a scene.}
+    \label{fig:detection_example}
+\end{figure}
+
+Figure \ref{fig:detection_example} provides an example on the limitations of using the number of detections and mean confidence as evaluation metrics.  The image shows that the phone ISP detected two items with $\ge$ 70\% confidence, only 1 detection at 50\% confidence is present in the full ISP image, and the minimal RAW path has no confident detections.  Of the detections present in the phone ISP however, the 'chair' detection is clearly incorrect to human interpretation as the so called 'chair' is actually a cast-iron pan.  Additionally, no real chairs are present in the scene whatsoever.  
+
+While the results of table \ref{tab:detector} appear to show that overall the phone processor is better on average, followed by the minimal RAW pipeilne and then the ISP, the results need to be evaluated on a per-image basis.  Comparing detections of objects to detections that are incorrect is not a fair metric, and hopefully is something we will get in to in the next term.  I do think it is clear that the pipeline I implemented is not helpful for detection as the overall number of detections is far smaller than the phone ISP detections.  
 
 
-\subsection*{Decisions and Verification}
-\subsubsection*{LLM Usage}
-I used a mixture of Agentic and Code focused LLM tools including Snowflake Cortex Code and Github Copilot.
-The tools were used to trace calculations through the notebook, create helper functions, 
-draft the report check uncertainty definitions and compare results with manufacturer 
-information. AI assisted checks included independent recalculation of selected summaries and LaTeX compilation. 
-All automated tests were created by the AI tools.  I worked by questioning the results and 
-asking for further information and explanation when I did not understand the results.
+\begin{table}[H]
+    \centering
+    \caption{Effect of removing individual stages from the full classical
+    pipeline over \StageAblationNum{scene_count} scenes at confidence
+    threshold \StageAblationNum{confidence_threshold}. Confidence is mean
+    $\pm$ sample SD across per-image mean scores, excluding images with no
+    detections; the number of contributing images can differ by variant.
+    Counts include all selected images. A dash denotes an undefined
+    statistic (SD requires at least two contributing images).
+    The spread is not a confidence interval. Values are read from
+    \texttt{results\_detector\_stage\_ablation\_average.json}.}
+    \label{tab:detector-stage-removal}
+    \begin{tabular}{lrr}
+        \toprule
+        Variant & Mean detections/image & Confidence (mean $\pm$ SD) \\
+        \midrule
+        \StageAblationRow{Full classical pipeline}{full}
+        \StageAblationRow{Without denoising}{no_denoise}
+        \StageAblationRow{Without color correction}{no_color}
+        \StageAblationRow{Without tone curve}{no_tone}
+        \StageAblationRow{Without sharpening}{no_sharpen}
+        \bottomrule
+    \end{tabular}
+\end{table}
 
-\subsubsection*{Deliverable 1}
-
-\subsubsection*{Deliverable 2}
-
-
-\subsubsection*{Deliverable 3}
-
-
-\subsection*{Deliverable 1: Classic Image Pipeline}
-
-\subsection*{Deliverable 2: Learned Stage}
+Table \ref{tab:detector-stage-removal} compares each individual stage removal
+with the full classical pipeline using the saved scene subset. These counts
+and confidence scores describe detector outputs, not detection accuracy.
+Their sample SD does not establish statistical significance or determine
+whether any particular stage should be included.
 
 
-\subsection*{Deliverable 3: Deployment}
+What did you decide and what did you reject? Which AI tools did you use and for what? How did you check the result? Tests you wrote, outputs compared against a known case, failure modes you actually found. What are you still unsure about? I grade this on the honesty and depth of your verification, not on how little AI you used.
 
+% \clearpage
+\section*{Decisions and Verification Statement}
+I used Snowflake Cortex Code and GitHub Copilot to trace notebook
+calculations, help develop helper functions and tests, draft report text, and
+review uncertainty definitions. Automated tests were AI-assisted; I checked
+the outputs against known synthetic cases and questioned results that did not
+match expectations.
+
+Decisions and rejection results are difficult to disucss specifically given the scope of the project.  Overall, most decisions that I made were guided by the LLM tools.  When I did not understand a decision made by the tools, and asked for further explanantion or clarifcaition.  However, 
+
+I used a leave-one-out burst mean for denoising so the evaluated frame does
+not contribute to its own reference. For demosaicing, I used the averaged
+burst and a remosaicked 2-by-2 RGB construction rather than treating an
+interpolated image as ground truth. I retained bilateral filtering as the
+classical comparator and report that it outperformed the learned model on the
+available aggregate metrics rather than claiming a learned-model improvement.
+
+Of the things I'm most unsure about, the first and largest is the final output of my ISP pipeline.  I re-used the results from Project 1 (like the color correction matirx) and the resulting images of my ISP all have a yellow tone that looks like it came from an incorrect white balance or color correction step.  While subsequent or downstream analysis can still happen, I'm confident that something isn't quite right in my pipeline.  Another part that had me unsure was regarding the ISO levels used in training the noise models.  The captures I used for evaluation had a range of ISO numbers and I was not sure how to account for that in the model parameters.  I did not want to re-train for each ISO, so some performance devaiations were expected. 
+
+Overall software-focused tests cover sensor correction and RAW burst validation,
+quarter-resolution reference construction and CFA sample preservation, and
+detection pairing, class agreement and tiled processing. The tests include
+known constant-color demosaicing and invalid-input cases.  All tests were agentically created.  
+
+ 
 
 \end{document}

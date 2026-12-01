@@ -106,3 +106,24 @@ without a tone or color transform, and its clipped-pixel fraction is recorded.
 Interpret results alongside that clipping and the provisional shading map.
 Whole-pipeline comparisons do not isolate individual stages. The assignment
 requests JPEGs, so disclose HEIC use or confirm it is acceptable.
+
+## Full-pipeline timing
+
+The full-resolution timing cells in `deliverable_3.ipynb` benchmark the
+classical bilateral pipeline after one discarded warm-up. Run the imports and
+Part C Detection setup cells and configure the RAW and flat paths. The benchmark
+runs by default; set `RUN_FULL_TIMING` to false to skip it. The outer wall timer
+includes RAW loading through sharpening;
+`PipelineTimer` records the individual stages, including flat loading and
+shading-map construction. Detector inference, display and file writing are
+excluded. The notebook reports a mean and sample SD across repeated runs,
+identifies the slowest mean stage and reports its fraction of wall time.
+Optionally save these measurements to `results2.json` only after inspecting
+them. This full-resolution CPU run can require substantial memory and time.
+
+On November 30, 2026, `IMG_0431.DNG` (4032 x 3024 visible pixels) took
+8780.60 +/- 700.48 ms per frame on an Intel Core Ultra 5 235U CPU, over three
+timed runs after warm-up. Demosaicing was the slowest stage, at 32.67 +/- 0.53%
+of wall time. This is the classical bilateral pipeline, not the ONNX denoiser.
+The separate 256 x 256 learned-stage timing and `latency_image_size_px` in
+`results2.json` describe only that denoiser microbenchmark.

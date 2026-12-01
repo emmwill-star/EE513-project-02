@@ -1,0 +1,533 @@
+{
+  "scene_count": 17,
+  "per_scene": [
+    {
+      "image": "images\\detection\\IMG_0431.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.6228342056274414
+    },
+    {
+      "image": "images\\detection\\IMG_0431.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.6269500255584717
+    },
+    {
+      "image": "images\\detection\\IMG_0431.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.6503785252571106
+    },
+    {
+      "image": "images\\detection\\IMG_0431.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.6292937397956848
+    },
+    {
+      "image": "images\\detection\\IMG_0431.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.8018720746040344
+    },
+    {
+      "image": "images\\detection\\IMG_0433.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.5807600021362305
+    },
+    {
+      "image": "images\\detection\\IMG_0433.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.5764535665512085
+    },
+    {
+      "image": "images\\detection\\IMG_0433.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.5928115844726562
+    },
+    {
+      "image": "images\\detection\\IMG_0433.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.8884162902832031
+    },
+    {
+      "image": "images\\detection\\IMG_0433.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.6460606455802917
+    },
+    {
+      "image": "images\\detection\\IMG_0435.DNG",
+      "variant": "full",
+      "count": 2,
+      "mean_confidence": 0.8369044065475464
+    },
+    {
+      "image": "images\\detection\\IMG_0435.DNG",
+      "variant": "no_denoise",
+      "count": 2,
+      "mean_confidence": 0.7776660919189453
+    },
+    {
+      "image": "images\\detection\\IMG_0435.DNG",
+      "variant": "no_color",
+      "count": 2,
+      "mean_confidence": 0.8610528111457825
+    },
+    {
+      "image": "images\\detection\\IMG_0435.DNG",
+      "variant": "no_tone",
+      "count": 2,
+      "mean_confidence": 0.8223764300346375
+    },
+    {
+      "image": "images\\detection\\IMG_0435.DNG",
+      "variant": "no_sharpen",
+      "count": 2,
+      "mean_confidence": 0.8969736099243164
+    },
+    {
+      "image": "images\\detection\\IMG_0437.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0437.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.7687634229660034
+    },
+    {
+      "image": "images\\detection\\IMG_0437.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.5912454128265381
+    },
+    {
+      "image": "images\\detection\\IMG_0437.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0437.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0439.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.7150259017944336
+    },
+    {
+      "image": "images\\detection\\IMG_0439.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0439.DNG",
+      "variant": "no_color",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0439.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.7830326557159424
+    },
+    {
+      "image": "images\\detection\\IMG_0439.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.7271900773048401
+    },
+    {
+      "image": "images\\detection\\IMG_0441.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.9478520154953003
+    },
+    {
+      "image": "images\\detection\\IMG_0441.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.935278594493866
+    },
+    {
+      "image": "images\\detection\\IMG_0441.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.944295346736908
+    },
+    {
+      "image": "images\\detection\\IMG_0441.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.9003216028213501
+    },
+    {
+      "image": "images\\detection\\IMG_0441.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.9537214636802673
+    },
+    {
+      "image": "images\\detection\\IMG_0443.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.7138336300849915
+    },
+    {
+      "image": "images\\detection\\IMG_0443.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.6521010398864746
+    },
+    {
+      "image": "images\\detection\\IMG_0443.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.758533239364624
+    },
+    {
+      "image": "images\\detection\\IMG_0443.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.7847387790679932
+    },
+    {
+      "image": "images\\detection\\IMG_0443.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.7651610374450684
+    },
+    {
+      "image": "images\\detection\\IMG_0445.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0445.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0445.DNG",
+      "variant": "no_color",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0445.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.5839977264404297
+    },
+    {
+      "image": "images\\detection\\IMG_0445.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0447.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0447.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0447.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.5321858525276184
+    },
+    {
+      "image": "images\\detection\\IMG_0447.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0447.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0449.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.5082172751426697
+    },
+    {
+      "image": "images\\detection\\IMG_0449.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0449.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.7927303314208984
+    },
+    {
+      "image": "images\\detection\\IMG_0449.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0449.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0451.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0451.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0451.DNG",
+      "variant": "no_color",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0451.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0451.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0453.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0453.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0453.DNG",
+      "variant": "no_color",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0453.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0453.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0455.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0455.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0455.DNG",
+      "variant": "no_color",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0455.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0455.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0457.DNG",
+      "variant": "full",
+      "count": 2,
+      "mean_confidence": 0.731965184211731
+    },
+    {
+      "image": "images\\detection\\IMG_0457.DNG",
+      "variant": "no_denoise",
+      "count": 2,
+      "mean_confidence": 0.6934456825256348
+    },
+    {
+      "image": "images\\detection\\IMG_0457.DNG",
+      "variant": "no_color",
+      "count": 4,
+      "mean_confidence": 0.6793432831764221
+    },
+    {
+      "image": "images\\detection\\IMG_0457.DNG",
+      "variant": "no_tone",
+      "count": 2,
+      "mean_confidence": 0.7627667188644409
+    },
+    {
+      "image": "images\\detection\\IMG_0457.DNG",
+      "variant": "no_sharpen",
+      "count": 2,
+      "mean_confidence": 0.7719588875770569
+    },
+    {
+      "image": "images\\detection\\IMG_0459.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.5910571217536926
+    },
+    {
+      "image": "images\\detection\\IMG_0459.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.5522574782371521
+    },
+    {
+      "image": "images\\detection\\IMG_0459.DNG",
+      "variant": "no_color",
+      "count": 2,
+      "mean_confidence": 0.5479288101196289
+    },
+    {
+      "image": "images\\detection\\IMG_0459.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.5813073515892029
+    },
+    {
+      "image": "images\\detection\\IMG_0459.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.5026296377182007
+    },
+    {
+      "image": "images\\detection\\IMG_0461.DNG",
+      "variant": "full",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0461.DNG",
+      "variant": "no_denoise",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0461.DNG",
+      "variant": "no_color",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0461.DNG",
+      "variant": "no_tone",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0461.DNG",
+      "variant": "no_sharpen",
+      "count": 0,
+      "mean_confidence": null
+    },
+    {
+      "image": "images\\detection\\IMG_0463.DNG",
+      "variant": "full",
+      "count": 1,
+      "mean_confidence": 0.8178646564483643
+    },
+    {
+      "image": "images\\detection\\IMG_0463.DNG",
+      "variant": "no_denoise",
+      "count": 1,
+      "mean_confidence": 0.7693671584129333
+    },
+    {
+      "image": "images\\detection\\IMG_0463.DNG",
+      "variant": "no_color",
+      "count": 1,
+      "mean_confidence": 0.9971923232078552
+    },
+    {
+      "image": "images\\detection\\IMG_0463.DNG",
+      "variant": "no_tone",
+      "count": 1,
+      "mean_confidence": 0.9599884152412415
+    },
+    {
+      "image": "images\\detection\\IMG_0463.DNG",
+      "variant": "no_sharpen",
+      "count": 1,
+      "mean_confidence": 0.9296130537986755
+    }
+  ],
+  "detector": "torchvision ssdlite320_mobilenet_v3_large COCO_V1",
+  "confidence_threshold": 0.5,
+  "aggregation": "Mean count over all selected images; equal-weight mean of per-image mean confidence and sample SD (ddof=1) over images with detections only; SD is null with fewer than two contributing images.",
+  "full_mean_count": 0.7058823529411765,
+  "full_mean_confidence": 0.7066314399242402,
+  "full_confidence_std": 0.13494302362930297,
+  "no_denoise_mean_count": 0.6470588235294118,
+  "no_denoise_mean_confidence": 0.7058092289500766,
+  "no_denoise_confidence_std": 0.1200987446720874,
+  "no_color_mean_count": 0.9411764705882353,
+  "no_color_mean_confidence": 0.722517956386913,
+  "no_color_confidence_std": 0.1605870655284095,
+  "no_tone_mean_count": 0.7058823529411765,
+  "no_tone_mean_confidence": 0.7696239709854126,
+  "no_tone_confidence_std": 0.13345120931591478,
+  "no_sharpen_mean_count": 0.6470588235294118,
+  "no_sharpen_mean_confidence": 0.7772422764036391,
+  "no_sharpen_confidence_std": 0.14344153481905256
+}

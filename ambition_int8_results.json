@@ -1,0 +1,36 @@
+{
+  "_comment": "Measured ONNX static signed-INT8 quantization results. Values retain the precision reported by the executed notebook.",
+  "quantization_method": "ONNX Runtime static QDQ; signed INT8 activations and weights; per-channel weights; MinMax calibration",
+  "calibration_source": "32 unsaturated 256x256 crops from 17 images/detection DNG captures",
+  "evaluation_reference": "Per-frame leave-one-out mean of the other 15 RAW frames in the same static burst; linear RGB after MHC demosaicing and white balance",
+  "evaluation_bursts": [
+    "static_01",
+    "static_02",
+    "static_03"
+  ],
+  "evaluation_pairs": 576,
+  "evaluation_group_count": 9,
+  "psnr_cost_definition": "Float-model PSNR minus INT8-model PSNR; positive values mean INT8 has lower PSNR. Mean and sample SD are across 9 burst-by-noise group means.",
+  "psnr_cost_db": [
+    0.609,
+    0.639
+  ],
+  "latency_input_size_px": [
+    256,
+    256
+  ],
+  "latency_provider": "ONNX Runtime CPUExecutionProvider",
+  "latency_timed_runs_per_model": 30,
+  "latency_warmup_runs_discarded_per_model": 1,
+  "latency_float_cpu_ms": [
+    147.443,
+    78.096
+  ],
+  "latency_int8_cpu_ms": [
+    111.551,
+    48.536
+  ],
+  "latency_gain_ms": 35.892,
+  "latency_gain_percent": 24.3,
+  "latency_speedup": 1.322
+}

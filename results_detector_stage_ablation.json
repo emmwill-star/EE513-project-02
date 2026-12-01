@@ -1,0 +1,15 @@
+{
+  "image": "images\\detection\\IMG_0431.DNG",
+  "detector": "torchvision ssdlite320_mobilenet_v3_large COCO_V1",
+  "confidence_threshold": 0.5,
+  "full_count": 1,
+  "full_mean_confidence": 0.6228342056274414,
+  "no_denoise_count": 1,
+  "no_denoise_mean_confidence": 0.6269500255584717,
+  "no_color_count": 1,
+  "no_color_mean_confidence": 0.6503785252571106,
+  "no_tone_count": 1,
+  "no_tone_mean_confidence": 0.6292937397956848,
+  "no_sharpen_count": 1,
+  "no_sharpen_mean_confidence": 0.8018720746040344
+}

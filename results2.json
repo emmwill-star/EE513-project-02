@@ -108,40 +108,46 @@
     256
   ],
   "latency_learned_stage_cpu_ms": [
-    40.47,
-    20.7
+    22.017316666763993,
+    11.694946432371442
   ],
   "latency_learned_stage_gpu_ms": null,
   "gpu_device": null,
-  "latency_full_pipeline_ms": null,
-  "slowest_stage_name": null,
-  "slowest_stage_fraction": null,
+  "latency_full_pipeline_ms": [
+    8780.602466673978,
+    700.4823777069046
+  ],
+  "slowest_stage_name": "demosaic",
+  "slowest_stage_fraction": [
+    0.32669625961530396,
+    0.005310422347246044
+  ],
   "_comment_detector": "Three pipelines, same scenes, one fixed confidence threshold. None of these is ground truth; say in the report what you used as reference.",
   "detector_model": "torchvision ssdlite320_mobilenet_v3_large (SSDLite320_MobileNet_V3_Large_Weights.COCO_V1)",
   "detector_confidence_threshold": 0.5,
-  "n_detector_scenes": 4,
-  "detections_phone_isp": 6,
-  "detections_my_isp": 4,
-  "detections_raw_minimal": 5,
+  "n_detector_scenes": 17,
+  "detections_phone_isp": 21,
+  "detections_my_isp": 12,
+  "detections_raw_minimal": 17,
   "detector_mean_confidence_phone_isp": [
-    0.7907225,
-    0.10473474031889643
+    0.822380570264963,
+    0.10237841650947767
   ],
   "detector_mean_confidence_my_isp": [
-    0.6801659999999999,
-    0.13735958594870612
+    0.7066314399242402,
+    0.13494302362930294
   ],
   "detector_mean_confidence_raw_minimal": [
-    0.674293,
-    0.15795977398903388
+    0.7174771179755529,
+    0.1389784266983301
   ],
   "detector_agreement_my_isp_vs_phone": [
-    0.25,
-    0.5
+    0.2692307692307692,
+    0.4385290096535146
   ],
   "detector_agreement_raw_minimal_vs_phone": [
     0.25,
-    0.5
+    0.4274252071325552
   ],
   "detector_agreement_definition": "per-scene class-presence Jaccard: classes detected in both images divided by classes detected in either; no box or IoU matching; mean and sample SD across scenes"
 }
