@@ -11,6 +11,7 @@
 
 \JSONParseFromFile{\results}{../results2.json}
 \JSONParseFromFile{\isoresults}{../results_denoising_by_iso.json}
+\JSONParseFromFile{\retrainresults}{../results_iso_retraining.json}
 \JSONParseFromFile{\quantresults}{../ambition_int8_results.json}
 \JSONParseFromFile{\stageresults}{../results_detector_stage_ablation_average.json}
 
@@ -49,6 +50,12 @@
 \newcommand{\IsoDenoiseRow}[3]{%
     #1 & #2 & \IsoResultPair{#3_psnr_db} &
     \IsoResultPair{#3_ssim} & \IsoResultPair{#3_lpips} \\
+}
+\newcommand{\RetrainedDenoiseRow}[4]{%
+    #1 & #2 &
+    \SafeNum{\JSONParseExpandableValue{\retrainresults}{comparisons[#3].methods.#4.psnr_db}} &
+    \SafeNum{\JSONParseExpandableValue{\retrainresults}{comparisons[#3].methods.#4.ssim}} &
+    \textemdash \\
 }
 \newcommand{\PairTableRow}[3]{%
     #1 & \ResultNum{#2[0]} & \ResultNum{#2[1]} & #3 \\
@@ -214,7 +221,8 @@ Poisson--Gaussian model using ISO 40 calibration values: conversion gain
 \ResultPair{conversion_gain_used_dn_per_e} DN/electron and read noise
 \ResultPair{read_noise_used_e} electrons RMS. Training covered ISO 40 only;
 real evaluation used ISO 160, 400 and 1600, so noise-level mismatch is a
-plausible contributor to the observed performance results, but was not isolated experimentally.
+plausible contributor to the observed performance results. A subsequent
+multi-ISO retraining experiment is described below.
 
 Each held-out noisy frame is compared with the mean of the other 15 frames in
 its 16-frame static burst. The estimated reference residual noise is
@@ -253,8 +261,9 @@ independent-pair standard errors. LPIPS uses AlexNet and lower is better.
 The bilateral baseline is better than the learned model on the reported
 averages: it has higher PSNR and SSIM and lower LPIPS. The learned stage does
 not improve on the noisy-input PSNR average. The ISO mismatch is one possible
-explanation; only 100 training pairs also limits the evidence, and neither
-cause has been tested by a controlled retraining experiment. In particular,
+explanation; only 100 training pairs also limits the evidence. The later
+retraining experiment changes both noise and training duration, so it does not
+isolate either cause. In particular,
 the metric standard deviations are across nine burst-by-noise-level groups
 from only three bursts, not across 576 independent scenes or pairs. They
 describe substantial variation and do not establish that the mean gaps are
@@ -266,16 +275,18 @@ domain gap or make three scenes representative of all cameras and content.
 \begin{table}[H]
     \centering
     \small
-    \caption{Denoising broken down by ISO burst, loaded from
-    \texttt{results\_denoising\_by\_iso.json}. Entries are means $\pm$ sample SD
-    across the three equally weighted low/mid/high noise-group means within
-    each burst, not independent-scene uncertainty. respectively. PSNR and SSIM: higher is better;
-    LPIPS: lower is better.}
+    \caption{Denoising by ISO burst. Original evaluation entries are means
+    $\pm$ sample SD across three equally weighted noise-group means. The
+    retraining comparison uses a different, spatially held-out crop selection;
+    entries are means over 96 frame--crop pairs per ISO, without an uncertainty
+    estimate. LPIPS was not measured for this comparison. PSNR and SSIM: higher
+    is better; LPIPS: lower is better.}
     \label{tab:denoising-by-iso}
     \begin{tabular}{rlrrr}
         \toprule
         ISO & Method & PSNR (dB) & SSIM & LPIPS \\
         \midrule
+        \multicolumn{5}{l}{\textit{Original evaluation}} \\
         \IsoDenoiseRow{160}{Noisy input}{iso160_noisy}
         \IsoDenoiseRow{}{Classical bilateral}{iso160_classical}
         \IsoDenoiseRow{}{Learned U-Net}{iso160_learned}
@@ -287,17 +298,45 @@ domain gap or make three scenes representative of all cameras and content.
         \IsoDenoiseRow{1600}{Noisy input}{iso1600_noisy}
         \IsoDenoiseRow{}{Classical bilateral}{iso1600_classical}
         \IsoDenoiseRow{}{Learned U-Net}{iso1600_learned}
+        \midrule
+        \multicolumn{5}{l}{\textit{Retraining comparison, spatially held-out crops}} \\
+        \RetrainedDenoiseRow{160}{Noisy input}{0}{noisy_input}
+        \RetrainedDenoiseRow{}{Classical bilateral}{0}{classical_bilateral}
+        \RetrainedDenoiseRow{}{Original U-Net}{0}{baseline_iso40_unet}
+        \RetrainedDenoiseRow{}{Multi-ISO U-Net}{0}{iso_noise_unet}
+        \midrule
+        \RetrainedDenoiseRow{400}{Noisy input}{1}{noisy_input}
+        \RetrainedDenoiseRow{}{Classical bilateral}{1}{classical_bilateral}
+        \RetrainedDenoiseRow{}{Original U-Net}{1}{baseline_iso40_unet}
+        \RetrainedDenoiseRow{}{Multi-ISO U-Net}{1}{iso_noise_unet}
+        \midrule
+        \RetrainedDenoiseRow{1600}{Noisy input}{2}{noisy_input}
+        \RetrainedDenoiseRow{}{Classical bilateral}{2}{classical_bilateral}
+        \RetrainedDenoiseRow{}{Original U-Net}{2}{baseline_iso40_unet}
+        \RetrainedDenoiseRow{}{Multi-ISO U-Net}{2}{iso_noise_unet}
         \bottomrule
     \end{tabular}
 \end{table}
 
-Table~\ref{tab:denoising-by-iso} uses the saved ONNX reevaluation, without
-retraining. The bilateral filter has higher mean PSNR and SSIM and lower
+The original evaluation in Table~\ref{tab:denoising-by-iso} uses the saved
+ONNX model without retraining. The bilateral filter has higher mean PSNR and SSIM and lower
 mean LPIPS than both the noisy input and learned model in every burst.
 The learned model does not improve the mean metrics over the noisy input
 in any of these bursts. Performance is not monotonic with ISO: the ISO 400
 burst has lower PSNR than the ISO 1600 burst. Because each ISO uses a
 different scene/exposure, these results do not isolate an ISO effect.
+
+For the second comparison, I trained a fresh U-Net for eight epochs using
+1,200 procedural patches per epoch and signal-dependent noise profiles
+estimated separately at ISO 160, 400 and 1600. On the same held-out crops, the
+multi-ISO model improves mean PSNR over the noisy input by approximately
+2.72, 1.77 and 2.54 dB, respectively, and exceeds the original U-Net and
+bilateral filter for all three bursts. These profiles were fitted from the
+left 40\% of the same bursts; the evaluated crops come from the right half.
+Thus, this is a same-scene diagnostic, not independent-scene validation.
+The fits are provisional rather than flat-field calibrations, the references
+retain noise, and the changes in both noise model and training prevent
+attributing the gains to ISO matching alone.
 
 The crops deliberately make that limitation visible. In the medium-noise
 example, PSNR slightly favors the noisy input over the learned output, while

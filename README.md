@@ -223,6 +223,52 @@ Interpret results alongside that clipping and the provisional shading map.
 Whole-pipeline comparisons do not isolate individual stages. The assignment
 requests JPEGs, so disclose HEIC use or confirm it is acceptable.
 
+## ISO-noise retraining experiment
+
+The optional ISO-noise experiment in `02_main.ipynb` fits a provisional
+normalized-RAW variance model, `variance = a * signal + b`, from two pairs of
+frames per burst. It uses the left 40% for fitting and tests on unsaturated
+crops from the right half. The fitted profiles are sampled uniformly by ISO
+when generating synthetic training patches. A fresh U-Net is compared with the
+original ISO 40 U-Net, bilateral filter, and noisy input on identical
+leave-one-out burst pairs. The checkpoint and detailed results are written to
+`compact_unet_iso_noise.pt` and `results_iso_retraining.json`, without
+replacing the baseline ONNX model.
+
+Run the imports and Deliverable 2 setup and real-burst definition cells with
+`USE_SAVED_DENOISER = True`, then set `RUN_ISO_EXPERIMENT = True`. Training and
+full-frame RAW loading can take time and memory. The fits use the same scenes
+as evaluation, though non-overlapping regions; they are not independent
+flat-field calibrations. Motion and scene structure may bias the fits, the
+model extrapolates outside their sampled intensity ranges, and a fitted zero
+intercept does not establish zero read noise. One burst per ISO also confounds
+ISO with scene. Use separate flat fields and held-out scenes for confirmation.
+
+The completed CPU experiment used eight epochs of 1,200 synthetic patches.
+Mean PSNR over 96 pairs per ISO was:
+
+| ISO | Noisy | ISO 40 U-Net | ISO-noise U-Net | Bilateral |
+| --- | ---: | ---: | ---: | ---: |
+| 160 | 48.69 dB | 48.29 dB | 51.41 dB | 49.74 dB |
+| 400 | 40.14 dB | 40.09 dB | 41.91 dB | 40.28 dB |
+| 1600 | 42.87 dB | 42.77 dB | 45.41 dB | 43.15 dB |
+
+These are a new spatially held-out crop selection, not the original
+`results_denoising_by_iso.json` selection. Pairs share scenes and frames, so
+their count is not a count of independent observations. The new checkpoint is
+experimental; the original deployment model is unchanged.
+
+After running the `CompactUNet` definition cell, load the experimental model
+without changing the original deployment model:
+
+```python
+isoModel = CompactUNet()
+isoModel.load_state_dict(torch.load(
+    "compact_unet_iso_noise.pt", map_location="cpu", weights_only=True,
+))
+isoModel.eval()
+```
+
 ## Full-pipeline timing
 
 The full-resolution timing cells in `deliverable_3.ipynb` benchmark the
